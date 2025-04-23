@@ -1,0 +1,61 @@
+=== GSlider Blocks ===
+Contributors: noruzzaman, sanaf
+Tags: slider, block, carousel, slideshow, gutenberg
+Requires at least: 5.0
+Tested up to: 6.8
+Stable tag: 1.0.1
+Requires PHP: 7.0
+License: GPLv2 or later
+License URI: http://www.gnu.org/licenses/gpl-2.0.html
+
+Enhance your site with dynamic, customizable, and multi-functional slider blocks to create a more engaging and functional experience.
+
+== Description ==
+
+The **GSlider Blocks** plugin allows you to easily add customizable and responsive sliders to your WordPress website. Perfect for both beginners and developers, this plugin provides a simple yet powerful slider block for the WordPress editor (Gutenberg). Customize slider content, transitions, navigation, and more, while enjoying full control over slider styling and functionality.
+
+== Key Features: ==
+
+- **Customizable Slider Settings:** Easily adjust your slider's behavior including autoplay, speed, loop, and transition effects.
+- **Multiple Slide Support:** Add as many slides as you need with full content customization for each slide.
+- **Navigation Controls:** Choose to display pagination dots, navigation arrows, or both for intuitive user interaction.
+- **Responsive Design:** Ensure your sliders look great on all devices with automatic adjustments for different screen sizes.
+- **Content Positioning:** Control the alignment and positioning of content within each slide for perfect presentation.
+- **Advanced Styling Options:** Tailor the slider's design to match your site's theme by adjusting colors, sizes, spacing, and more.
+- **User-Friendly Interface:** Seamlessly integrate with the WordPress block editor (Gutenberg), making slider customization intuitive without the need for coding.
+- **Performance Optimized:** Built with performance in mind to ensure smooth transitions and minimal impact on page load times.
+- **Swiper.js Integration:** Powered by the popular Swiper.js library for reliable and smooth slider functionality.
+
+== Support ==
+
+If you have any questions, please email us at **[noruzzaman19@gmail.com](mailto:noruzzaman19@gmail.com)**
+
+== Installation ==
+
+There are no prerequisites for installing **GSlider Blocks**. You can follow the steps below to complete the installation.
+
+= Automatic Installation =
+1.  Go to `Plugins > Add New` screen from your WordPress website dashboard.
+2.  Search for `GSlider Blocks`.
+3.  Install and activate the plugin, that's it!
+
+== Frequently Asked Questions ==
+
+= Does the plugin come for free? =
+
+Yes, it's completely free.
+
+= Can I customize the appearance of each slide individually? =
+
+Yes, each slide can be customized independently with different content, backgrounds, and styling options.
+
+= Does GSlider work with any WordPress theme? =
+
+Yes, GSlider Blocks is designed to work with any WordPress theme that supports the block editor.
+
+== Screenshots ==
+
+== Changelog ==
+
+= 1.0.0 =
+Initial release
