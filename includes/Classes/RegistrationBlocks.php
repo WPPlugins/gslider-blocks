@@ -55,15 +55,15 @@ if (!class_exists('RegistrationBlocks')) {
             $block_dir = trailingslashit($build_dir . sanitize_file_name($block));
 
             if (!is_readable($block_dir)) {
-                throw new \Exception("Build directory not readable: {$block_dir}");
+                throw new \Exception("Build directory not readable: " . esc_html($block_dir));
             }
 
             if (!file_exists($block_dir . 'block.json')) {
-                throw new \Exception("block.json not found for {$block}");
+                throw new \Exception("block.json not found for " . esc_html($block));
             }
 
             if (false === register_block_type($block_dir)) {
-                throw new \Exception("Block registration failed for {$block}");
+                throw new \Exception("Block registration failed for " . esc_html($block));
             }
         }
 
