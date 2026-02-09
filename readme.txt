@@ -3,12 +3,12 @@ Contributors: noruzzaman, sanaf
 Tags: slider, carousel, logo carousel, slideshow, gutenberg
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 1.1.5
+Stable tag: 1.1.6
 Requires PHP: 7.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
-Logo Carousel, Image Carousel & Testimonial blocks for Gutenberg. 7+ effects, responsive design & full customization!
+Logo Carousel, Image Slider & Testimonial blocks for Gutenberg. 7+ effects, responsive design & full customization!
 
 == Description ==
 
@@ -46,6 +46,16 @@ Display client logos, partner brands, or sponsor images in a beautiful, animated
 * Responsive slides per view configuration
 * Lazy loading for optimized performance
 
+**4. Image Slider Block**
+A versatile carousel for displaying images, brand assets, or partner logos with advanced interactive features.
+
+* Lightbox Support: View images in a stunning full-screen overlay
+* Custom Tooltips: Add descriptive hover text with complete styling control (typography, colors, position)
+* Clickable Images: Link each image to custom internal or external URLs
+* Caption Support: Display and style image captions for better context
+* Responsive Design: Fully customizable columns and spacing for Desktop, Tablet, and Mobile
+* Advanced Transitions: Slide, Fade, Cube, and other 3D effects powered by Swiper.js
+
 == Key Features ==
 
 * **Multiple Transition Effects:** Slide, Fade, Cube, Coverflow, Flip, Cards, and Creative effects
@@ -58,7 +68,7 @@ Display client logos, partner brands, or sponsor images in a beautiful, animated
 
 == Support ==
 
-If you have any questions, please email us at **[noruzzaman19@gmail.com](mailto:noruzzaman19@gmail.com)**
+If you have any questions, please email us at **[gsliderblocks@gmail.com](mailto:gsliderblocks@gmail.com)**
 
 == Installation ==
 
@@ -95,6 +105,16 @@ These are 3D transition effects where slides are stacked in layers. If your slid
 
 == Changelog ==
 
+= 1.1.6 – February 8, 2026 = 
+**New Block: Image Slider**
+- Added Image Slider block with Swiper.js integration
+- Lightbox Support: View images in a stunning full-screen overlay
+- Custom Tooltips: Add descriptive hover text with complete styling control (typography, colors, position)
+- Clickable Images: Link each image to custom internal or external URLs
+- Caption Support: Display and style image captions for better context
+- Responsive Design: Fully customizable columns and spacing for Desktop, Tablet, and Mobile
+- Advanced Transitions: Slide, Fade, Cube, and other 3D effects powered by Swiper.js
+
 = 1.1.5 – December 30, 2025 = 
 **Fixed: Fade effect initial load glitch**
 - Resolved an issue where the first slide would briefly animate from right to left when using the fade effect on page load
@@ -103,7 +123,7 @@ These are 3D transition effects where slides are stacked in layers. If your slid
 
 = 1.1.4 – December 19, 2025 = 
 **New: SVG Icons support for toolbar actions**
-- Icons are now consistent across Logo Carousel and Image Carousel blocks
+- Icons are now consistent across Logo Carousel and Image Slider blocks
 - Improved code maintainability with single-source icon management
 
 = 1.1.3 – December 16, 2025 = 

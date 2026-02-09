@@ -31,9 +31,17 @@ class FrontendAssets {
             true
         );
 
-        if (!is_admin()) {
-            wp_enqueue_style('gslider-blocks-swiper-style');
-            wp_enqueue_script('gslider-blocks-swiper-script');
+        wp_register_script(
+            'gslider-blocks-fslightbox-script',
+            GSLIDER_PLUGIN_URL . 'assets/js/fslightbox.min.js',
+            [],
+            GSLIDER_VERSION,
+            true
+        );
+
+        // Enqueue fsLightbox for admin editor only
+        if (is_admin()) {
+            wp_enqueue_script('gslider-blocks-fslightbox-script');
         }
     }
 }
