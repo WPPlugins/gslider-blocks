@@ -603,11 +603,6 @@ const Inspector = ({ attributes, setAttributes }) => {
         globalBoxShadowHoverValues,
         globalBoxShadowHoverCssValue,
         /** End Global Box Shadow */
-
-        /** Start Global Custom CSS */
-        globalCustomCSS,
-        /** End Global Custom CSS */
-
     } = attributes;
 
     /** Get Current Device Type */
@@ -1305,7 +1300,7 @@ const Inspector = ({ attributes, setAttributes }) => {
 
                     {paginationType === 'bullets' && (
                         <ToggleControl
-                            label={__("Dynamic Bullets", "slider-blocks")}
+                            label={__("Dynamic Bullets", "gslider-blocks")}
                             checked={dynamicBullets}
                             onChange={(value) => setAttributes({ dynamicBullets: value })}
                         />
