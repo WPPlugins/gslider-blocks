@@ -8,7 +8,8 @@
 		'wp-components',
 		'wp-data',
 		'wp-element',
+		'wp-html-entities',
 		'wp-i18n'
 	),
-	'version' => 'fbf70b88529db3be7100'
+	'version' => 'c8df2da47aa702b092e2'
 );

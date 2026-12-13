@@ -23,8 +23,11 @@ use GSlider\Classes\FontLoader;
 use GSlider\Classes\SupportSVG;
 use GSlider\Utils\Utils;
 use GSlider\RestApi\BlocksController;
+use GSlider\RestApi\QueryManager;
 use GSlider\Admin\Dashboard;
 use GSlider\Admin\DashboardController;
+use GSlider\Admin\SvgUploadScanner;
+use GSlider\Blocks\Testimonial\RatingLabel;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -61,8 +64,11 @@ if ( ! class_exists( Plugin::class, false ) ) {
 			FontLoader::class,
 			Utils::class,
 			BlocksController::class,
+			QueryManager::class,
 			Dashboard::class,
 			DashboardController::class,
+			SvgUploadScanner::class,
+			RatingLabel::class,
 		];
 
 		/**
@@ -94,7 +100,9 @@ if ( ! class_exists( Plugin::class, false ) ) {
 				$service_class::getInstance()->register();
 			}
 
-			// SVG Support (admin only).
+			// SVG uploads are allowed, and checked, in wp-admin only. Outside it this
+			// plugin does not allow SVG, so an SVG uploaded there (REST API, front end)
+			// was allowed by another plugin or the theme and is left to it.
 			if ( is_admin() ) {
 				SupportSVG::getInstance()->register();
 			}
@@ -105,4 +113,3 @@ if ( ! class_exists( Plugin::class, false ) ) {
 }
 
 Plugin::getInstance();
-

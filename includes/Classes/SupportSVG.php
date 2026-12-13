@@ -34,11 +34,242 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
         use SingletonTrait;
 
         /**
+         * Strict geometric SVG allowlist (lowercase keys for wp_kses).
+         *
+         * @since 1.2.3
+         *
+         * @var array<string, array<string, bool>>
+         */
+        private const INLINE_SVG_ALLOWED_TAGS = [
+            'svg'      => [
+                'class'               => true,
+                'id'                  => true,
+                'aria-hidden'         => true,
+                'aria-labelledby'     => true,
+                'role'                => true,
+                'focusable'           => true,
+                'xmlns'               => true,
+                'width'               => true,
+                'height'              => true,
+                'viewbox'             => true,
+                'preserveaspectratio' => true,
+                'fill'                => true,
+                'stroke'              => true,
+                'stroke-width'        => true,
+                'stroke-linecap'      => true,
+                'stroke-linejoin'     => true,
+            ],
+            'g'        => [
+                'id'           => true,
+                'class'        => true,
+                'fill'         => true,
+                'stroke'       => true,
+                'stroke-width' => true,
+                'transform'    => true,
+                'opacity'      => true,
+                'clip-path'    => true,
+            ],
+            'path'     => [
+                'd'                 => true,
+                'id'                => true,
+                'class'             => true,
+                'fill'              => true,
+                'fill-rule'         => true,
+                'clip-rule'         => true,
+                'fill-opacity'      => true,
+                'stroke'            => true,
+                'stroke-width'      => true,
+                'stroke-linecap'    => true,
+                'stroke-linejoin'   => true,
+                'stroke-miterlimit' => true,
+                'stroke-opacity'    => true,
+                'opacity'           => true,
+                'transform'         => true,
+            ],
+            'circle'   => [
+                'cx'           => true,
+                'cy'           => true,
+                'r'            => true,
+                'id'           => true,
+                'class'        => true,
+                'fill'         => true,
+                'fill-opacity' => true,
+                'stroke'       => true,
+                'stroke-width' => true,
+                'opacity'      => true,
+                'transform'    => true,
+            ],
+            'ellipse'  => [
+                'cx'           => true,
+                'cy'           => true,
+                'rx'           => true,
+                'ry'           => true,
+                'id'           => true,
+                'class'        => true,
+                'fill'         => true,
+                'stroke'       => true,
+                'stroke-width' => true,
+                'opacity'      => true,
+                'transform'    => true,
+            ],
+            'rect'     => [
+                'x'            => true,
+                'y'            => true,
+                'width'        => true,
+                'height'       => true,
+                'rx'           => true,
+                'ry'           => true,
+                'id'           => true,
+                'class'        => true,
+                'fill'         => true,
+                'stroke'       => true,
+                'stroke-width' => true,
+                'opacity'      => true,
+                'transform'    => true,
+            ],
+            'polygon'  => [
+                'points'       => true,
+                'id'           => true,
+                'class'        => true,
+                'fill'         => true,
+                'fill-rule'    => true,
+                'stroke'       => true,
+                'stroke-width' => true,
+                'opacity'      => true,
+                'transform'    => true,
+            ],
+            'polyline' => [
+                'points'       => true,
+                'id'           => true,
+                'class'        => true,
+                'fill'         => true,
+                'stroke'       => true,
+                'stroke-width' => true,
+                'opacity'      => true,
+                'transform'    => true,
+            ],
+            'line'     => [
+                'x1'             => true,
+                'y1'             => true,
+                'x2'             => true,
+                'y2'             => true,
+                'id'             => true,
+                'class'          => true,
+                'stroke'         => true,
+                'stroke-width'   => true,
+                'stroke-linecap' => true,
+                'opacity'        => true,
+                'transform'      => true,
+            ],
+        ];
+
+        /**
+         * SVG elements an upload may contain, by lowercase local name.
+         *
+         * Elements in the SVG namespace (or in no namespace) must be on this
+         * list. It holds the SVG 1.1 and SVG 2 elements without the ones that
+         * run script, load other documents or animate attributes (script,
+         * foreignObject, use, image, set, animate*), which are also rejected
+         * by name. Elements in other namespaces, such as editor metadata from
+         * Inkscape or Illustrator, are inert and checked by name only.
+         *
+         * The flow*, mesh* and hatch* names are SVG 1.2 and SVG 2 draft
+         * elements that Inkscape writes for flowed text, mesh gradients and
+         * hatches. Browsers do not render them and they cannot run script or
+         * load anything, so files that use them keep uploading.
+         *
+         * @since 1.2.3
+         *
+         * @var string[]
+         */
+        private const SVG_ALLOWED_ELEMENTS = [
+            'flowdiv', 'flowline', 'flowpara', 'flowregion', 'flowregionexclude', 'flowroot', 'flowspan', 'hatch', 'hatchpath',
+            'meshgradient', 'meshpatch', 'meshrow',
+            'a', 'altglyph', 'altglyphdef', 'altglyphitem', 'circle', 'clippath', 'color-profile', 'cursor', 'defs', 'desc', 'ellipse',
+            'feblend', 'fecolormatrix', 'fecomponenttransfer', 'fecomposite', 'feconvolvematrix', 'fediffuselighting', 'fedisplacementmap',
+            'fedistantlight', 'fedropshadow', 'feflood', 'fefunca', 'fefuncb', 'fefuncg', 'fefuncr', 'fegaussianblur', 'feimage', 'femerge',
+            'femergenode', 'femorphology', 'feoffset', 'fepointlight', 'fespecularlighting', 'fespotlight', 'fetile', 'feturbulence', 'filter',
+            'font', 'font-face', 'font-face-format', 'font-face-name', 'font-face-src', 'font-face-uri', 'g', 'glyph', 'glyphref', 'hkern',
+            'line', 'lineargradient', 'marker', 'mask', 'metadata', 'missing-glyph', 'mpath', 'path', 'pattern', 'polygon', 'polyline',
+            'radialgradient', 'rect', 'solidcolor', 'stop', 'style', 'svg', 'switch', 'symbol', 'text', 'textpath', 'title', 'tref', 'tspan',
+            'view', 'vkern',
+        ];
+
+        /**
+         * Attributes an SVG element may keep, by lowercase name.
+         *
+         * Applies to attributes without a namespace on elements in the SVG
+         * namespace or in no namespace. Any data-* and aria-* attribute is
+         * kept as well. An attribute that is not listed is removed when the
+         * file is saved, so a new or browser-specific attribute cannot
+         * become active content without this check knowing it. Attributes in
+         * other namespaces hold editor data (Inkscape, Illustrator, Sketch)
+         * that does nothing in a browser, and are left as they are.
+         *
+         * @since 1.2.3
+         *
+         * @var string[]
+         */
+        private const SVG_ALLOWED_ATTRIBUTES = [
+            // Core, conditional processing and document attributes.
+            'id', 'class', 'style', 'lang', 'tabindex', 'role', 'focusable', 'version', 'baseprofile', 'contentscripttype', 'contentstyletype',
+            'zoomandpan', 'requiredfeatures', 'requiredextensions', 'systemlanguage', 'media', 'title', 'type',
+            // Geometry, viewport and transforms.
+            'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'width', 'height', 'd', 'points', 'pathlength', 'dx', 'dy', 'rotate',
+            'textlength', 'lengthadjust', 'transform', 'viewbox', 'preserveaspectratio',
+            // Presentation attributes.
+            'alignment-baseline', 'baseline-shift', 'clip', 'clip-path', 'clip-rule', 'color', 'color-interpolation', 'color-interpolation-filters',
+            'color-profile', 'color-rendering', 'cursor', 'direction', 'display', 'dominant-baseline', 'enable-background', 'fill', 'fill-opacity',
+            'fill-rule', 'filter', 'flood-color', 'flood-opacity', 'font', 'font-family', 'font-feature-settings', 'font-kerning', 'font-size',
+            'font-size-adjust', 'font-stretch', 'font-style', 'font-variant', 'font-variant-caps', 'font-variant-east-asian',
+            'font-variant-ligatures', 'font-variant-numeric', 'font-variant-position', 'font-variation-settings', 'font-weight',
+            'glyph-orientation-horizontal', 'glyph-orientation-vertical', 'image-rendering', 'inline-size', 'isolation', 'kerning', 'letter-spacing',
+            'lighting-color', 'line-height', 'marker', 'marker-end', 'marker-mid', 'marker-start', 'mask', 'mask-type', 'mix-blend-mode', 'opacity',
+            'overflow', 'paint-order', 'pointer-events', 'shape-inside', 'shape-margin', 'shape-padding', 'shape-rendering', 'shape-subtract',
+            'solid-color', 'solid-opacity', 'stop-color', 'stop-opacity', 'stroke', 'stroke-dasharray', 'stroke-dashoffset', 'stroke-linecap',
+            'stroke-linejoin', 'stroke-miterlimit', 'stroke-opacity', 'stroke-width', 'text-align', 'text-anchor', 'text-decoration',
+            'text-decoration-color', 'text-decoration-line', 'text-decoration-style', 'text-indent', 'text-orientation', 'text-overflow',
+            'text-rendering', 'transform-box', 'transform-origin', 'unicode-bidi', 'vector-effect', 'visibility', 'white-space', 'word-spacing',
+            'writing-mode',
+            // Paint servers, clipping, masking and markers.
+            'gradientunits', 'gradienttransform', 'spreadmethod', 'offset', 'fx', 'fy', 'fr', 'patternunits', 'patterncontentunits',
+            'patterntransform', 'clippathunits', 'maskunits', 'maskcontentunits', 'markerunits', 'markerwidth', 'markerheight', 'refx', 'refy',
+            'orient', 'hatchunits', 'hatchcontentunits', 'pitch', 'path',
+            // Filter primitives.
+            'filterunits', 'primitiveunits', 'filterres', 'in', 'in2', 'result', 'stddeviation', 'edgemode', 'mode', 'values', 'operator', 'k1', 'k2',
+            'k3', 'k4', 'order', 'kernelmatrix', 'divisor', 'bias', 'targetx', 'targety', 'kernelunitlength', 'preservealpha', 'surfacescale',
+            'diffuseconstant', 'specularconstant', 'specularexponent', 'azimuth', 'elevation', 'z', 'pointsatx', 'pointsaty', 'pointsatz',
+            'limitingconeangle', 'scale', 'xchannelselector', 'ychannelselector', 'tablevalues', 'slope', 'intercept', 'amplitude', 'exponent',
+            'radius', 'basefrequency', 'numoctaves', 'seed', 'stitchtiles',
+            // Text, links and views. href is limited to same-file references on other elements below.
+            'href', 'startoffset', 'method', 'spacing', 'side', 'glyphref', 'format', 'target', 'rel', 'hreflang', 'download', 'referrerpolicy',
+            'viewtarget',
+            // SVG fonts and colour profiles.
+            'horiz-adv-x', 'horiz-origin-x', 'horiz-origin-y', 'vert-adv-y', 'vert-origin-x', 'vert-origin-y', 'unicode', 'glyph-name', 'arabic-form',
+            'units-per-em', 'ascent', 'descent', 'cap-height', 'x-height', 'bbox', 'panose-1', 'stemv', 'stemh', 'alphabetic', 'hanging',
+            'ideographic', 'mathematical', 'underline-position', 'underline-thickness', 'strikethrough-position', 'strikethrough-thickness',
+            'overline-position', 'overline-thickness', 'unicode-range', 'widths', 'accent-height', 'v-alphabetic', 'v-hanging', 'v-ideographic',
+            'v-mathematical', 'u1', 'u2', 'g1', 'g2', 'k', 'name', 'string', 'local', 'rendering-intent',
+        ];
+
+        /**
+         * Matches a CSS at-keyword such as "@import" at the current offset.
+         *
+         * The name may hold CSS escapes ("@\69mport"), which browsers decode
+         * before they compare it, so the first group is decoded before use.
+         *
+         * @since 1.2.3
+         *
+         * @var string
+         */
+        private const CSS_AT_KEYWORD = '/@((?:[a-zA-Z0-9_-]|[^\x00-\x7F]|\\\\[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|\\\\[^\n\r\f0-9a-fA-F])++)/';
+
+        /**
          * WordPress filesystem instance.
          *
          * @since 1.0.0
          *
-         * @var WP_Filesystem_Base
+         * @var WP_Filesystem_Base|null
          */
         private $wpFilesystem;
 
@@ -53,11 +284,38 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
          */
         public function register(): void {
             add_filter( 'upload_mimes', [ $this, 'allowSvgMimeType' ] );
-            add_filter( 'wp_handle_upload_prefilter', [ $this, 'validateSvgUpload' ] );
+            $this->registerUploadValidation();
             add_filter( 'wp_prepare_attachment_for_js', [ $this, 'fixSvgThumbnail' ] );
             add_action( 'admin_init', [ $this, 'enableSvgSupport' ] );
 
-            // WP Filesystem init.
+            $this->initFilesystem();
+        }
+
+        /**
+         * Validates SVG uploads and sideloaded SVG files.
+         *
+         * The plugin registers this in wp-admin only, where it also allows SVG
+         * uploads. It does not allow SVG uploads by itself.
+         *
+         * @since 1.2.3
+         *
+         * @return void
+         */
+        public function registerUploadValidation(): void {
+            add_filter( 'wp_handle_upload_prefilter', [ $this, 'validateSvgUpload' ] );
+            add_filter( 'wp_handle_sideload_prefilter', [ $this, 'validateSvgUpload' ] );
+        }
+
+        /**
+         * Loads the WordPress filesystem used to read and rewrite uploads.
+         *
+         * @since 1.2.3
+         *
+         * @global WP_Filesystem_Base $wp_filesystem WordPress filesystem abstraction.
+         *
+         * @return void
+         */
+        private function initFilesystem(): void {
             if ( ! function_exists( 'WP_Filesystem' ) ) {
                 require_once ABSPATH . 'wp-admin/includes/file.php';
             }
@@ -67,16 +325,68 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
         }
 
         /**
-         * Adds SVG and SVGZ MIME types to allowed upload types.
+         * Whether this plugin handles SVG uploads on the site.
+         *
+         * On by default. A site that leaves SVG to another plugin can turn it
+         * off, and this plugin then neither allows nor checks SVG uploads:
+         * add_filter( 'gslider_svg_upload_enabled', '__return_false' );
+         *
+         * @since 1.2.3
+         *
+         * @return bool
+         */
+        private function isSvgUploadEnabled(): bool {
+            return (bool) apply_filters( 'gslider_svg_upload_enabled', true );
+        }
+
+        /**
+         * Returns an upload error that says which plugin refused the file.
+         *
+         * WordPress shows upload errors without their source, and a site can
+         * have more than one plugin that checks SVG files.
+         *
+         * @since 1.2.3
+         *
+         * @param string $message Translated reason.
+         * @return string
+         */
+        private function uploadError( string $message ): string {
+            /* translators: %s: Reason an SVG upload was refused. */
+            return sprintf( __( 'GSlider Blocks: %s', 'gslider-blocks' ), $message );
+        }
+
+        /**
+         * Whether the current user may upload SVG files.
+         *
+         * Defaults to everyone who can upload media, as before. Sites can
+         * require a stricter capability, for example:
+         * add_filter( 'gslider_svg_upload_capability', fn() => 'unfiltered_html' );
+         *
+         * @since 1.2.3
+         *
+         * @return bool
+         */
+        private function canUploadSvg(): bool {
+            $capability = apply_filters( 'gslider_svg_upload_capability', 'upload_files' );
+            return is_string( $capability ) && '' !== $capability && current_user_can( $capability );
+        }
+
+        /**
+         * Adds the SVG MIME type to allowed upload types.
+         *
+         * Only for users who pass canUploadSvg(). SVGZ is not added: its
+         * compressed content can never pass the XML check in validateSvgUpload().
          *
          * @since 1.0.0
          *
          * @param string[] $mimes Array of allowed MIME types keyed by extension.
-         * @return string[] Modified array with SVG MIME types added.
+         * @return string[] Modified array with the SVG MIME type added.
          */
         public function allowSvgMimeType( array $mimes ): array {
-            $mimes['svg']  = 'image/svg+xml';
-            $mimes['svgz'] = 'image/svg+xml';
+            if ( ! $this->isSvgUploadEnabled() || ! $this->canUploadSvg() ) {
+                return $mimes;
+            }
+            $mimes['svg'] = 'image/svg+xml';
             return $mimes;
         }
 
@@ -106,20 +416,40 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 return $file;
             }
 
+            // Another plugin handles SVG on this site.
+            if ( ! $this->isSvgUploadEnabled() ) {
+                return $file;
+            }
+
             if ( ! $hasSvgExtension ) {
-                $file['error'] = __( 'Invalid SVG file extension.', 'gslider-blocks' );
+                $file['error'] = $this->uploadError( __( 'Invalid SVG file extension.', 'gslider-blocks' ) );
+                return $file;
+            }
+
+            if ( ! $this->canUploadSvg() ) {
+                $file['error'] = $this->uploadError( __( 'Sorry, you are not allowed to upload SVG files.', 'gslider-blocks' ) );
+                return $file;
+            }
+
+            if ( null === $this->wpFilesystem ) {
+                $this->initFilesystem();
+            }
+
+            // WP_Filesystem() can fail, for example without FTP/SSH credentials.
+            if ( ! is_object( $this->wpFilesystem ) ) {
+                $file['error'] = $this->uploadError( __( 'Unable to read SVG file.', 'gslider-blocks' ) );
                 return $file;
             }
 
             // Read file content.
             if ( ! $this->wpFilesystem->exists( $file['tmp_name'] ) ) {
-                $file['error'] = __( 'Unable to locate uploaded file.', 'gslider-blocks' );
+                $file['error'] = $this->uploadError( __( 'Unable to locate uploaded file.', 'gslider-blocks' ) );
                 return $file;
             }
 
             $content = $this->wpFilesystem->get_contents( $file['tmp_name'] );
             if ( ! $content ) {
-                $file['error'] = __( 'Unable to read SVG file.', 'gslider-blocks' );
+                $file['error'] = $this->uploadError( __( 'Unable to read SVG file.', 'gslider-blocks' ) );
                 return $file;
             }
 
@@ -131,26 +461,68 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
             $loadResult = $doc->loadXML( $content, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING );
 
             if ( ! $loadResult ) {
-                $file['error'] = __( 'Invalid SVG XML structure.', 'gslider-blocks' );
+                $file['error'] = $this->uploadError( __( 'Invalid SVG XML structure.', 'gslider-blocks' ) );
                 libxml_clear_errors();
                 return $file;
             }
 
             // Check for prohibited elements and attributes.
-            $isValid = $this->validateSvgContent( $doc );
+            $isValid = $this->isSafeDoctype( $doc ) && $this->validateSvgContent( $doc );
             if ( ! $isValid ) {
-                $file['error'] = __( 'SVG contains prohibited elements or attributes.', 'gslider-blocks' );
+                $file['error'] = $this->uploadError( __( 'SVG contains prohibited elements or attributes.', 'gslider-blocks' ) );
                 return $file;
             }
 
             // Sanitize SVG content.
             $sanitizedContent = $this->sanitizeSvgContent( $content );
             if ( ! $this->wpFilesystem->put_contents( $file['tmp_name'], $sanitizedContent ) ) {
-                $file['error'] = __( 'Unable to save sanitized SVG file.', 'gslider-blocks' );
+                $file['error'] = $this->uploadError( __( 'Unable to save sanitized SVG file.', 'gslider-blocks' ) );
                 return $file;
             }
 
             return $file;
+        }
+
+        /**
+         * Whether SVG markup passes the same checks as a new upload.
+         *
+         * Used to check files that are already in the media library. Markup
+         * that is not well-formed XML counts as unsafe. So does markup with an
+         * xml-stylesheet processing instruction: an upload is saved without
+         * it, but a stored file still has it, and it applies a stylesheet
+         * (XSLT included) when the file is opened.
+         *
+         * @since 1.2.3
+         *
+         * @param string $content SVG markup.
+         * @return bool True if the markup would be accepted as an upload and saved as it is.
+         */
+        public function isSafeSvgContent( string $content ): bool {
+            if ( '' === trim( $content ) ) {
+                return false;
+            }
+
+            $previous = libxml_use_internal_errors( true );
+            $doc      = new \DOMDocument();
+            $loaded   = $doc->loadXML( $content, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING );
+            libxml_clear_errors();
+            libxml_use_internal_errors( $previous );
+
+            if ( ! $loaded || ! $this->isSafeDoctype( $doc ) || ! $this->validateSvgContent( $doc ) ) {
+                return false;
+            }
+
+            $instructions = ( new \DOMXPath( $doc ) )->query( '//processing-instruction()' );
+            if ( false === $instructions ) {
+                return false;
+            }
+            foreach ( $instructions as $instruction ) {
+                if ( 'xml-stylesheet' === strtolower( (string) $instruction->nodeName ) ) {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /**
@@ -206,7 +578,7 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
         public function filterFiletypeAndExt( $data, $file, $filename, $mimes ) {
             unset( $file );
             $extension = strtolower( pathinfo( (string) $filename, PATHINFO_EXTENSION ) );
-            if ( ! in_array( $extension, [ 'svg', 'svgz' ], true ) ) {
+            if ( ! in_array( $extension, [ 'svg', 'svgz' ], true ) || ! $this->isSvgUploadEnabled() ) {
                 return $data;
             }
 
@@ -216,6 +588,151 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 'type'            => $filetype['type'],
                 'proper_filename' => $data['proper_filename'],
             ];
+        }
+
+        /**
+         * Sanitizes inline SVG markup for safe frontend rendering.
+         *
+         * Strips dangerous subtrees (including inner text), XML declarations,
+         * DOCTYPE declarations, and comments prior to applying a strict
+         * wp_kses() allowlist covering geometric SVG vector elements.
+         *
+         * @since 1.2.3
+         *
+         * @param mixed $svg_content Raw inline SVG markup.
+         * @return string Sanitized SVG markup, or an empty string if unsafe/empty.
+         */
+        public static function sanitize_inline_svg( $svg_content ): string {
+            if ( ! is_string( $svg_content ) || '' === trim( $svg_content ) ) {
+                return '';
+            }
+
+            $clean_svg = str_replace( "\0", '', $svg_content );
+
+            // Remove XML processing instructions, DOCTYPE declarations, dangerous
+            // subtrees (plus inner script/style text), and HTML/XML comments
+            // iteratively so nested or comment-split payloads cannot re-form.
+            $strip_patterns = [
+                '/<\?(?:xml\b)?[\s\S]*?\?>/i',
+                '/<!DOCTYPE\b(?>\[[\s\S]*?\]|[^>\[]+)*>/i',
+                '/<((?:[a-z0-9_-]+:)?(?:script|style|iframe|object|embed|foreignobject))(?=[\s>\/])[^>]*>[\s\S]*?<\/\1\s*>/i',
+                '/<!--[\s\S]*?-->/',
+            ];
+
+            $stabilized = false;
+            for ( $pass = 0; $pass < 10; $pass++ ) {
+                $next_svg = preg_replace( $strip_patterns, '', $clean_svg );
+                if ( ! is_string( $next_svg ) ) {
+                    return '';
+                }
+                if ( $next_svg === $clean_svg ) {
+                    $stabilized = true;
+                    break;
+                }
+                $clean_svg = $next_svg;
+            }
+
+            if ( ! $stabilized ) {
+                return '';
+            }
+
+            // Strip any unclosed dangerous subtree opening tags through end of input.
+            $clean_svg = preg_replace( '/<(?:[a-z0-9_-]+:)?(?:script|style|iframe|object|embed|foreignobject)(?=[\s>\/])[^>]*>[\s\S]*$/i', '', $clean_svg );
+            if ( ! is_string( $clean_svg ) ) {
+                return '';
+            }
+
+            $sanitized = trim( (string) wp_kses( $clean_svg, self::INLINE_SVG_ALLOWED_TAGS ) );
+            if ( '' === $sanitized || 1 !== preg_match( '/^<svg(?=[\s>])/i', $sanitized ) ) {
+                return '';
+            }
+
+            // Reject dangerous URI protocols inside any remaining allowlisted attributes
+            // (e.g., xmlns, fill, clip-path) that WordPress wp_kses() does not classify as URLs.
+            $sanitized = preg_replace_callback(
+                '/\s+[a-z0-9_:-]+\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i',
+                static function ( array $matches ): string {
+                    $raw_value = '';
+                    if ( isset( $matches[1] ) && '' !== $matches[1] ) {
+                        $raw_value = $matches[1];
+                    } elseif ( isset( $matches[2] ) && '' !== $matches[2] ) {
+                        $raw_value = $matches[2];
+                    } elseif ( isset( $matches[3] ) ) {
+                        $raw_value = $matches[3];
+                    }
+
+                    $normalized = preg_replace_callback(
+                        '/&#(?:0*([0-9]+)|x0*([0-9a-f]+));?/i',
+                        static function ( array $entity ): string {
+                            $codepoint = ! empty( $entity[2] ) ? hexdec( $entity[2] ) : intval( $entity[1] );
+                            if ( $codepoint <= 0 || $codepoint > 0x10FFFF ) {
+                                return '';
+                            }
+                            return '&#' . $codepoint . ';';
+                        },
+                        $raw_value
+                    );
+                    $decoded    = html_entity_decode( is_string( $normalized ) ? $normalized : $raw_value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+                    $compact    = strtolower( (string) preg_replace( '/[\s\x00-\x1F\x7F-\x9F]+/', '', $decoded ) );
+                    if ( 1 === preg_match( '/(?:^|url\([\'"]?)(?:javascript|vbscript|data):/', $compact ) ) {
+                        return '';
+                    }
+                    return $matches[0];
+                },
+                $sanitized
+            );
+
+            return is_string( $sanitized ) ? trim( $sanitized ) : '';
+        }
+
+        /**
+         * Checks that the DOCTYPE cannot add content the DOM check does not see.
+         *
+         * A plain DOCTYPE is fine. An internal subset may only declare
+         * internal entities whose text has no markup, like the namespace
+         * entities older Adobe Illustrator exports use. Entities with markup,
+         * external or parameter entities, and attribute or element
+         * declarations are rejected: browsers expand or apply them when the
+         * file is opened, but the parsed DOM does not show them on every
+         * libxml version.
+         *
+         * @since 1.2.3
+         *
+         * @param \DOMDocument $doc The parsed SVG DOM document.
+         * @return bool True if the DOCTYPE is absent or safe.
+         */
+        private function isSafeDoctype( \DOMDocument $doc ): bool {
+            if ( null === $doc->doctype ) {
+                return true;
+            }
+
+            $subset = (string) $doc->doctype->internalSubset;
+            if ( '' === trim( $subset ) ) {
+                return true;
+            }
+
+            // Read the subset one declaration at a time from the start, so a quoted
+            // entity value is always consumed whole and text such as "<!--" inside
+            // it can never be taken for a comment.
+            $declaration = '/\G\s*(?:<!--(?:(?!--).)*-->|<!ENTITY\s+[A-Za-z_][\w.:-]*\s+("[^"]*"|\'[^\']*\')\s*>)/s';
+            $offset      = 0;
+            $length      = strlen( $subset );
+            $entities    = 0;
+            while ( $offset < $length && 1 === preg_match( $declaration, $subset, $match, 0, $offset ) ) {
+                $offset += strlen( $match[0] );
+                if ( isset( $match[1] ) && '' !== $match[1] ) {
+                    // Entity text with markup or references is rejected.
+                    if ( 1 === preg_match( '/[<&%]/', $match[1] ) ) {
+                        return false;
+                    }
+                    ++$entities;
+                }
+            }
+
+            // Anything left (SYSTEM/PUBLIC, %, ATTLIST, ELEMENT, unparsed text) is rejected,
+            // and every entity libxml loaded must be one of the plain ones read above.
+            return '' === trim( substr( $subset, $offset ) )
+                && $entities === $doc->doctype->entities->length;
         }
 
         /**
@@ -230,6 +747,12 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
          * @return bool True if the SVG is safe, false if prohibited content found.
          */
         private function validateSvgContent( \DOMDocument $doc ): bool {
+            // The file must be an SVG document, not another XML format such as an XSLT stylesheet.
+            $root = $doc->documentElement;
+            if ( null === $root || 'svg' !== strtolower( (string) ( $root->localName ?? $root->nodeName ) ) ) {
+                return false;
+            }
+
             // Elements that are dangerous and should be banned completely.
             $prohibitedElements = [
                 'script',
@@ -248,11 +771,19 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 'animatemotion',
             ];
 
-            // Loop through all elements and check their tag names.
+            // Loop through all elements and check their local names, so a
+            // namespace prefix such as <s:script> cannot hide an element.
+            // XHTML elements are active content in an SVG file and are never allowed.
             $elements = $doc->getElementsByTagName( '*' );
             foreach ( $elements as $element ) {
-                $tagName = strtolower( $element->nodeName );
-                if ( in_array( $tagName, $prohibitedElements, true ) ) {
+                $tagName = strtolower( (string) ( $element->localName ?? $element->nodeName ) );
+                if ( 'http://www.w3.org/1999/xhtml' === $element->namespaceURI || in_array( $tagName, $prohibitedElements, true ) ) {
+                    return false;
+                }
+
+                // SVG elements must be known ones, so a new or browser-specific element cannot slip through.
+                $isSvgElement = in_array( (string) $element->namespaceURI, [ '', 'http://www.w3.org/2000/svg' ], true );
+                if ( $isSvgElement && ! in_array( $tagName, self::SVG_ALLOWED_ELEMENTS, true ) ) {
                     return false;
                 }
 
@@ -270,7 +801,7 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
 
                 // Check attributes.
                 foreach ( $element->attributes as $attribute ) {
-                    $name  = strtolower( $attribute->nodeName );
+                    $name  = strtolower( (string) ( $attribute->localName ?? $attribute->nodeName ) );
                     // Decode HTML entities (e.g. &#106;&#x61;vascript: to javascript:)
                     $value = html_entity_decode( $attribute->nodeValue, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
                     // Strip whitespaces, control characters, newlines, tabs, etc.
@@ -317,10 +848,15 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 return '';
             }
 
-            // Remove comments.
+            // Remove comments and processing instructions such as
+            // xml-stylesheet, which can apply an XSLT stylesheet when the file is opened.
             $xpath = new \DOMXPath( $doc );
-            foreach ( $xpath->query( '//comment()' ) as $comment ) {
-                $comment->parentNode->removeChild( $comment );
+            foreach ( $xpath->query( '//comment() | //processing-instruction()' ) as $node ) {
+                // Nodes inside the DOCTYPE are read-only; isSafeDoctype() already checked them.
+                if ( $node->parentNode instanceof \DOMDocumentType ) {
+                    continue;
+                }
+                $node->parentNode->removeChild( $node );
             }
 
             // Remove unsafe attributes.
@@ -328,17 +864,190 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
             foreach ( $elements as $element ) {
                 $attributes = [];
                 foreach ( $element->attributes as $attribute ) {
-                    $attributes[] = $attribute->nodeName;
+                    $attributes[] = $attribute;
                 }
+                $tagName      = strtolower( (string) ( $element->localName ?? $element->nodeName ) );
+                $isSvgElement = in_array( (string) $element->namespaceURI, [ '', 'http://www.w3.org/2000/svg' ], true );
                 foreach ( $attributes as $attribute ) {
-                    if ( 0 === strpos( $attribute, 'on' ) ) {
-                        $element->removeAttribute( $attribute );
+                    $name = strtolower( (string) ( $attribute->localName ?? $attribute->nodeName ) );
+                    if ( 0 === strpos( $name, 'on' ) ) {
+                        $element->removeAttributeNode( $attribute );
+                        continue;
+                    }
+
+                    // SVG elements keep only known attributes. Attributes in another
+                    // namespace are editor data and are not looked at here.
+                    if ( $isSvgElement && '' === (string) $attribute->namespaceURI && ! $this->isAllowedSvgAttribute( $name ) ) {
+                        $element->removeAttributeNode( $attribute );
+                        continue;
+                    }
+
+                    // xml:base would make a same-file reference such as href="#id"
+                    // resolve against another document where it is still supported.
+                    if ( 'base' === $name && 'http://www.w3.org/XML/1998/namespace' === $attribute->namespaceURI ) {
+                        $element->removeAttributeNode( $attribute );
+                        continue;
+                    }
+
+                    // Only links may point outside the file; references such as a
+                    // gradient or filter href="#id" stay. Other hrefs are dropped,
+                    // not rejected, so the rest of the drawing is kept.
+                    if ( 'href' === $name && 'a' !== $tagName && 0 !== strpos( trim( (string) $attribute->value ), '#' ) ) {
+                        $element->removeAttributeNode( $attribute );
+                    }
+                }
+
+                // Drop @import rules, which load stylesheets from other sites.
+                // A <style> that does not mention @import is left exactly as it was written.
+                if ( 'style' === $tagName && false !== strpos( (string) $element->textContent, '@' ) ) {
+                    $original = (string) $element->textContent;
+                    $css      = $this->removeCssImports( $original );
+                    if ( $css !== $original ) {
+                        while ( $element->firstChild ) {
+                            $element->removeChild( $element->firstChild );
+                        }
+                        $element->appendChild( $doc->createTextNode( $css ) );
                     }
                 }
             }
 
             libxml_clear_errors();
             return $doc->saveXML();
+        }
+
+        /**
+         * Whether an SVG element may keep an attribute without a namespace.
+         *
+         * @since 1.2.3
+         *
+         * @param string $name Lowercase attribute name.
+         * @return bool
+         */
+        private function isAllowedSvgAttribute( string $name ): bool {
+            static $allowed = null;
+            if ( null === $allowed ) {
+                $allowed = array_fill_keys( self::SVG_ALLOWED_ATTRIBUTES, true );
+            }
+
+            return isset( $allowed[ $name ] ) || 0 === strpos( $name, 'data-' ) || 0 === strpos( $name, 'aria-' );
+        }
+
+        /**
+         * Removes @import rules from the CSS text of a <style> element.
+         *
+         * Reads the text the way a CSS parser does. Comments and quoted
+         * strings are copied as they are, so the word "@import" in a comment
+         * does not start a rule, and a rule ends at the first ";" outside
+         * strings, comments and brackets, so a ";" inside a URL does not cut
+         * it short and leave half of it behind. The at-keyword is compared
+         * with its CSS escapes decoded, and each removed rule leaves a space
+         * so the text on both sides cannot join into a new rule.
+         *
+         * Any "@import" keyword still present afterwards, wherever it is, has
+         * its "@" written as the CSS escape "\40 ", so the result never holds
+         * one even if a browser reads some part of the text differently. In a
+         * quoted value the escape still means "@", so a selector such as
+         * [aria-label="@import"] keeps matching; anywhere else an escaped "@"
+         * cannot start an at-rule.
+         *
+         * @since 1.2.3
+         *
+         * @param string $css CSS text.
+         * @return string CSS text without @import rules, or an empty string if it cannot be read.
+         */
+        private function removeCssImports( string $css ): string {
+            $length = strlen( $css );
+            $output = '';
+            $offset = 0;
+            $inRule = false; // Inside an @import rule that is being removed.
+            $depth  = 0;     // Open brackets inside that rule.
+            $braced = false; // The rule has a { } block, which ends it instead of ";".
+
+            while ( $offset < $length ) {
+                $char  = $css[ $offset ];
+                $span  = 1;
+                $plain = false;
+
+                if ( '/' === $char && '*' === ( $css[ $offset + 1 ] ?? '' ) ) {
+                    $end  = strpos( $css, '*/', $offset + 2 );
+                    $span = ( false === $end ? $length : $end + 2 ) - $offset;
+                } elseif ( '"' === $char || "'" === $char ) {
+                    // A quoted string ends at its closing quote or, when that is missing, at the end of the line.
+                    if ( 1 === preg_match( '/\G' . $char . '(?:[^' . $char . '\\\\\n\r\f]|\\\\(?:\r\n|.))*+' . $char . '?/s', $css, $match, 0, $offset ) ) {
+                        $span = strlen( $match[0] );
+                    }
+                } elseif ( '\\' === $char ) {
+                    $span = min( 2, $length - $offset );
+                } elseif ( ! $inRule && '@' === $char
+                    && 1 === preg_match( '/\G' . substr( self::CSS_AT_KEYWORD, 1 ), $css, $match, 0, $offset )
+                    && $this->isCssImportKeyword( $match[1] ) ) {
+                    $span    = strlen( $match[0] );
+                    $inRule  = true;
+                    $depth   = 0;
+                    $braced  = false;
+                    $output .= ' ';
+                    $offset += $span;
+                    continue;
+                } else {
+                    $plain = true;
+                }
+
+                if ( ! $inRule ) {
+                    $output .= substr( $css, $offset, $span );
+                } elseif ( $plain ) {
+                    if ( 0 === $depth && ';' === $char ) {
+                        $inRule = false;
+                    } elseif ( 0 === $depth && '}' === $char ) {
+                        // The end of the block the rule sits in; keep it.
+                        $inRule  = false;
+                        $output .= $char;
+                    } elseif ( '(' === $char || '[' === $char || '{' === $char ) {
+                        $braced = $braced || ( 0 === $depth && '{' === $char );
+                        ++$depth;
+                    } elseif ( ')' === $char || ']' === $char || '}' === $char ) {
+                        $depth = max( 0, $depth - 1 );
+                        if ( 0 === $depth && $braced && '}' === $char ) {
+                            $inRule = false;
+                        }
+                    }
+                }
+
+                $offset += $span;
+            }
+
+            $output = preg_replace_callback(
+                self::CSS_AT_KEYWORD,
+                function ( array $keyword ): string {
+                    return $this->isCssImportKeyword( $keyword[1] ) ? '\\40 ' . substr( $keyword[0], 1 ) : $keyword[0];
+                },
+                $output
+            );
+
+            return is_string( $output ) ? $output : '';
+        }
+
+        /**
+         * Whether a CSS at-keyword name is "import" once its escapes are decoded.
+         *
+         * @since 1.2.3
+         *
+         * @param string $name At-keyword name without the "@", as written.
+         * @return bool
+         */
+        private function isCssImportKeyword( string $name ): bool {
+            $decoded = preg_replace_callback(
+                '/\\\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?|(.))/s',
+                static function ( array $escape ): string {
+                    if ( '' === $escape[1] ) {
+                        return $escape[2];
+                    }
+                    $codepoint = hexdec( $escape[1] );
+                    return $codepoint > 0 && $codepoint < 128 ? chr( (int) $codepoint ) : '?';
+                },
+                $name
+            );
+
+            return is_string( $decoded ) && 'import' === strtolower( $decoded );
         }
     }
 }

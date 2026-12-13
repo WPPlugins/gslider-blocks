@@ -1,15 +1,15 @@
 === GSlider Blocks ===
 Contributors: noruzzaman
-Tags: slider, carousel, logo carousel, slideshow, gutenberg
+Tags: slider, carousel, post carousel, logo carousel, gutenberg
 Requires at least: 6.3
-Tested up to: 7.1
-Stable tag: 1.2.2
+Tested up to: 7.2
+Stable tag: 1.2.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Donate link: https://github.com/noruzzamans/gslider-blocks
 
-Logo Carousel, Image Slider & Testimonial blocks for Gutenberg. 5 transition effects, responsive design & full customization!
+Post Carousel, News Ticker, Logo Carousel, Image Slider & Testimonial blocks for Gutenberg. Responsive, accessible & fully customizable.
 
 == Description ==
 
@@ -75,6 +75,25 @@ Showcase customer testimonials, reviews, and feedback in a beautiful, interactiv
 * Per-slide Background: Individual background color, gradient, and image with overlay and opacity controls
 * Responsive Design: Fully customizable columns and spacing for Desktop, Tablet, and Mobile
 * Transitions: Slide, Fade, Coverflow, Flip, and Creative in slider mode; Slide and Coverflow in carousel mode
+
+**6. Post Carousel Block**
+Show posts, pages or any custom post type in a carousel, grid or ticker, straight from a query.
+
+* 13 presets: Classic Card, Modern Overlay, Editorial Split, Cinematic Hero, Split Hero, Minimal Typographic, Centered Spotlight, Coverflow, Overlay Grid, Newsroom Stage, Marquee Row, Responsive Grid, and Changelog Timeline
+* Query by post type, taxonomy terms, authors, custom fields, order, and offset, or hand-pick posts and show related posts
+* Card details: featured image with fallback, category badges, author, absolute or relative date, reading time, comment count, excerpt, and Read More button
+* Transitions: Slide, Fade, Coverflow, Cube, Cards, and Flip, plus vertical direction, continuous marquee, and a desktop grid that turns into a carousel on phones
+* Thumbnail strip, autoplay progress line, and play/pause button
+* Google carousel structured data (ItemList and BlogPosting JSON-LD)
+* Converts from and to the core Latest Posts block, and from the core Query Loop
+* Right-to-left, reduced-motion, keyboard, and screen reader support
+
+**7. News Ticker Block**
+Show the latest headlines on one line, like a breaking-news bar.
+
+* Step, Marquee, Vertical, and Typewriter styles, with a Slide or Fade change between headlines
+* Label, optional date, previous/next buttons, and a play/pause button
+* Uses the same post query options as the Post Carousel
 
 == Key Features ==
 
@@ -168,9 +187,6 @@ This plugin bundles and uses the following open-source third-party libraries:
 * **Font Awesome Free SVG Icons** (v6.x)
   - Source: https://fontawesome.com/
   - License: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
-* **Appsero Client** (v2.0.7)
-  - Source: https://github.com/Appsero/client
-  - License: MIT License (https://github.com/Appsero/client/blob/develop/composer.json)
 
 == External Services ==
 
@@ -184,16 +200,32 @@ This plugin may connect to or load resources from external third-party services 
      - Terms of Service: https://developers.google.com/fonts/terms
      - Privacy Policy: https://policies.google.com/privacy
 
-2. **Appsero Telemetry & Diagnostics (Opt-in)**
-   - **Service URL:** `https://api.appsero.com`
-   - **Purpose:** Used for plugin diagnostics, crash analytics, and feature usage to help improve the plugin.
-   - **Consent:** Telemetry is strictly opt-in and requires explicit user consent upon activation. Users can decline or deactivate tracking at any time.
-   - **Terms & Privacy:**
-     - Terms & Privacy Policy: https://appsero.com/privacy-policy/
+The plugin does not track usage or send any data about the site.
 
 == Screenshots ==
 
 == Changelog ==
+
+= 1.2.3 – December 13, 2026 =
+* New Block: Post Carousel shows posts, pages, or custom post types in a carousel, grid, or ticker, with 13 ready-made presets.
+* New Block: News Ticker shows the latest headlines on one line, like a breaking-news bar.
+* Base Slider: Added URL hash navigation so each slide can have its own link.
+* Flexi Content: Added a centered slides option.
+* Image Slider: Added privacy-friendly YouTube and Vimeo video slides that load the video only after a click.
+* Testimonial: Added a review date, a vertical slider orientation, and transforms from the core Quote and Pullquote blocks.
+* Testimonial & Flexi Content: Added Left/Right alignment for vertical slider pagination.
+* Testimonial: Added a screen reader text alternative for the star rating and showed empty text fields on the editor canvas.
+* Logo Carousel: Fixed each logo losing its link and tooltip when the gallery was edited.
+* Slider Fixes: Kept new slides in order with Infinite Loop on, and kept slide edits in sync between the canvas, the settings panel, and undo.
+* Block Fixes: Kept a saved blockId when a post is edited, matched attribute defaults to their declared types, and fixed an editor crash while loading Google Fonts.
+* Style Engine: Fixed a fallback value that dropped the next CSS declaration, and hid captions on devices where Show Caption is off.
+* Editor: Kept responsive control labels as they are written and named the gradient presets.
+* Security: Hardened SVG upload validation to keep only known elements and attributes, drop external references, and reject unsafe DOCTYPE content, and let administrators check SVG files uploaded before this release.
+* Security: The REST API now checks status and read access before expanding synced patterns, limits custom field queries to users who can edit posts, and sanitizes block attributes like slides.
+* Privacy: Removed the Appsero usage-tracking client and its opt-in notice. The plugin no longer sends any usage data, and the weekly tracking event and stored opt-in options are cleared on the next admin visit.
+* Admin Dashboard: Blocks Manager toggles no longer lose each other's changes, show the real failure reason for each block, offer a retry when the dashboard fails to load, and keep JavaScript-only third-party blocks visible when GSlider blocks are disabled.
+* MCP Server: Released @gslider/mcp-server 1.1.0 with support for the new blocks, validation of the whole slide tree, and clearer errors for unknown slide keys.
+* Props: Heartfelt thanks to all community contributors who helped shape this release: @faisalahammad, @harryhawwy69, @rue-eru, @kotlalokeshwari098.
 
 = 1.2.2 – November 9, 2026 =
 * Flexi Content: Added continuous smooth marquee ticker mode with per-device toggle, configurable scroll speed, pause-on-hover behavior, and reduced-motion support.

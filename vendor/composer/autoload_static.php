@@ -11,10 +11,6 @@ class ComposerStaticInit1515cd7e8136c5df6671f4636329d50f
         array (
             'GSlider\\' => 8,
         ),
-        'A' =>
-        array (
-            'Appsero\\' => 8,
-        ),
     );
 
     public static $prefixDirsPsr4 = array (
@@ -22,21 +18,22 @@ class ComposerStaticInit1515cd7e8136c5df6671f4636329d50f
         array (
             0 => __DIR__ . '/../..' . '/includes',
         ),
-        'Appsero\\' =>
-        array (
-            0 => __DIR__ . '/..' . '/appsero/client/src',
-        ),
     );
 
     public static $classMap = array (
-        'Appsero\\Client' => __DIR__ . '/..' . '/appsero/client/src/Client.php',
-        'Appsero\\Insights' => __DIR__ . '/..' . '/appsero/client/src/Insights.php',
-        'Appsero\\License' => __DIR__ . '/..' . '/appsero/client/src/License.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'GSlider\\Admin\\Dashboard' => __DIR__ . '/../..' . '/includes/Admin/Dashboard.php',
         'GSlider\\Admin\\DashboardController' => __DIR__ . '/../..' . '/includes/Admin/DashboardController.php',
+        'GSlider\\Admin\\SvgUploadScanner' => __DIR__ . '/../..' . '/includes/Admin/SvgUploadScanner.php',
         'GSlider\\Assets\\AdminAssets' => __DIR__ . '/../..' . '/includes/Assets/AdminAssets.php',
         'GSlider\\Assets\\FrontendAssets' => __DIR__ . '/../..' . '/includes/Assets/FrontendAssets.php',
+        'GSlider\\Blocks\\NewsTicker\\NewsTickerRenderer' => __DIR__ . '/../..' . '/includes/Blocks/NewsTicker/NewsTickerRenderer.php',
+        'GSlider\\Blocks\\PostCarousel\\CardMarkupBuilder' => __DIR__ . '/../..' . '/includes/Blocks/PostCarousel/CardMarkupBuilder.php',
+        'GSlider\\Blocks\\PostCarousel\\NavigationBuilder' => __DIR__ . '/../..' . '/includes/Blocks/PostCarousel/NavigationBuilder.php',
+        'GSlider\\Blocks\\PostCarousel\\NewsroomBuilder' => __DIR__ . '/../..' . '/includes/Blocks/PostCarousel/NewsroomBuilder.php',
+        'GSlider\\Blocks\\PostCarousel\\PostCarouselRenderer' => __DIR__ . '/../..' . '/includes/Blocks/PostCarousel/PostCarouselRenderer.php',
+        'GSlider\\Blocks\\PostCarousel\\SchemaBuilder' => __DIR__ . '/../..' . '/includes/Blocks/PostCarousel/SchemaBuilder.php',
+        'GSlider\\Blocks\\Testimonial\\RatingLabel' => __DIR__ . '/../..' . '/includes/Blocks/Testimonial/RatingLabel.php',
         'GSlider\\Classes\\FontLoader' => __DIR__ . '/../..' . '/includes/Classes/FontLoader.php',
         'GSlider\\Classes\\RegistrationBlocks' => __DIR__ . '/../..' . '/includes/Classes/RegistrationBlocks.php',
         'GSlider\\Classes\\RegistrationCategory' => __DIR__ . '/../..' . '/includes/Classes/RegistrationCategory.php',
@@ -45,10 +42,13 @@ class ComposerStaticInit1515cd7e8136c5df6671f4636329d50f
         'GSlider\\Classes\\SupportSVG' => __DIR__ . '/../..' . '/includes/Classes/SupportSVG.php',
         'GSlider\\Interfaces\\Registrable' => __DIR__ . '/../..' . '/includes/Interfaces/Registrable.php',
         'GSlider\\Plugin' => __DIR__ . '/../..' . '/includes/Plugin.php',
+        'GSlider\\Query\\PostQueryBuilder' => __DIR__ . '/../..' . '/includes/Query/PostQueryBuilder.php',
         'GSlider\\RestApi\\BlockParser' => __DIR__ . '/../..' . '/includes/RestApi/BlockParser.php',
         'GSlider\\RestApi\\BlocksController' => __DIR__ . '/../..' . '/includes/RestApi/BlocksController.php',
+        'GSlider\\RestApi\\QueryManager' => __DIR__ . '/../..' . '/includes/RestApi/QueryManager.php',
         'GSlider\\Traits\\SingletonTrait' => __DIR__ . '/../..' . '/includes/Traits/SingletonTrait.php',
         'GSlider\\Utils\\CssSanitizer' => __DIR__ . '/../..' . '/includes/Utils/CssSanitizer.php',
+        'GSlider\\Utils\\Helper' => __DIR__ . '/../..' . '/includes/Utils/Helper.php',
         'GSlider\\Utils\\Utils' => __DIR__ . '/../..' . '/includes/Utils/Utils.php',
     );
 
