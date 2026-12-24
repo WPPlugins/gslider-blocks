@@ -1,15 +1,15 @@
 <?php
 /**
- * Post Carousel Navigation & Pagination Builder.
+ * Navigation and pagination builder of the server-rendered carousels.
  *
  * Renders accessible Swiper navigation arrows and pagination containers
  * for both inside and outside carousel placements.
  *
- * @package GSlider\Blocks\PostCarousel
+ * @package GSlider\Carousel
  * @since   1.2.3
  */
 
-namespace GSlider\Blocks\PostCarousel;
+namespace GSlider\Carousel;
 
 use GSlider\Classes\SupportSVG;
 
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 if ( ! class_exists( NavigationBuilder::class, false ) ) {
 
     /**
-     * Builds navigation arrows and pagination markup for Post Carousel blocks.
+     * Builds navigation arrows and pagination markup for the server-rendered carousel blocks.
      *
      * @since 1.2.3
      */
@@ -47,15 +47,18 @@ if ( ! class_exists( NavigationBuilder::class, false ) ) {
             $arrow_position      = isset( $config['arrow_position'] ) ? (string) $config['arrow_position'] : 'center';
             $container_class     = $nav_container_class . ' ' . $position . ' ' . $arrow_position;
 
+            // A block may name the arrows by what they move, such as "Previous products".
+            $prev_label  = isset( $config['prev_label'] ) && '' !== (string) $config['prev_label'] ? (string) $config['prev_label'] : __( 'Previous slide', 'gslider-blocks' );
+            $next_label  = isset( $config['next_label'] ) && '' !== (string) $config['next_label'] ? (string) $config['next_label'] : __( 'Next slide', 'gslider-blocks' );
             $prev_markup = self::render_arrow_button(
                 'swiper-button-prev',
-                __( 'Previous slide', 'gslider-blocks' ),
+                $prev_label,
                 isset( $config['left'] ) && is_array( $config['left'] ) ? $config['left'] : array(),
                 $use_custom_icons
             );
             $next_markup = self::render_arrow_button(
                 'swiper-button-next',
-                __( 'Next slide', 'gslider-blocks' ),
+                $next_label,
                 isset( $config['right'] ) && is_array( $config['right'] ) ? $config['right'] : array(),
                 $use_custom_icons
             );
@@ -75,16 +78,28 @@ if ( ! class_exists( NavigationBuilder::class, false ) ) {
          * @param string $block_id                 Sanitized unique block identifier.
          * @param bool   $enabled                  Whether pagination is enabled on any breakpoint.
          * @param string $pagination_position_type Configured pagination placement ('inside' or 'outside').
+         * @param string $pagination_class         Class the block's Swiper settings select the pagination by.
          * @return string Rendered HTML markup, or empty string when disabled/not matched.
          */
-        public static function render_pagination( string $position, string $block_id, bool $enabled, string $pagination_position_type ): string {
+        public static function render_pagination( string $position, string $block_id, bool $enabled, string $pagination_position_type, string $pagination_class, string $style = '' ): string {
             if ( ! $enabled || $pagination_position_type !== $position ) {
                 return '';
             }
 
-            $class = 'swiper-pagination swiper-pagination-post-carousel';
+            // The scrollbar: view.js makes it a labelled slider that the arrow keys move.
+            if ( 'scrollbar' === $style ) {
+                return '<div class="' . esc_attr( 'swiper-scrollbar ' . SwiperSettingsBuilder::SCROLLBAR_CLASS . ' is-' . $position ) . '"'
+                    . ' data-label="' . esc_attr( __( 'Carousel position', 'gslider-blocks' ) ) . '"'
+                    /* translators: 1: current slide number, 2: number of slides. */
+                    . ' data-value-text="' . esc_attr( __( 'Slide %1$s of %2$s', 'gslider-blocks' ) ) . '"></div>';
+            }
+
+            $class = 'swiper-pagination ' . $pagination_class;
             if ( 'outside' === $position ) {
                 $class .= ' swiper-pagination-' . $block_id;
+            }
+            if ( 'numbers' === $style || 'lines' === $style ) {
+                $class .= ' is-' . $style;
             }
 
             return '<div class="' . esc_attr( $class ) . '" aria-label="' . esc_attr( __( 'Carousel pagination', 'gslider-blocks' ) ) . '"></div>';

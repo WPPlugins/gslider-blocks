@@ -12,6 +12,13 @@
 
 namespace GSlider\Blocks\PostCarousel;
 
+use GSlider\Carousel\AttributeSanitizer;
+use GSlider\Carousel\CarouselEffect;
+use GSlider\Carousel\IconMarkup;
+use GSlider\Carousel\NavigationBuilder;
+use GSlider\Carousel\RequestContext;
+use GSlider\Carousel\SwiperSettingsBuilder;
+use GSlider\Carousel\WrapperBuilder;
 use GSlider\Classes\SupportSVG;
 use GSlider\Query\PostQueryBuilder;
 use WP_Query;
@@ -30,15 +37,6 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
     class PostCarouselRenderer {
 
         /**
-         * Allowlisted HTML wrapper tags for title and excerpt elements.
-         *
-         * @since 1.2.3
-         *
-         * @var string[]
-         */
-        private const ALLOWED_HTML_TAGS = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div', 'span' );
-
-        /**
          * Allowlisted card layout modes.
          *
          * @since 1.2.3
@@ -46,16 +44,6 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
          * @var string[]
          */
         private const ALLOWED_LAYOUT_MODES = array( 'classic', 'overlay', 'horizontal', 'hero', 'minimal', 'newsroom', 'timeline', 'grid' );
-
-        /**
-         * Above this many slides the bullets switch to dynamic bullets, so a
-         * long carousel shows a short row of dots instead of one per slide.
-         *
-         * @since 1.2.3
-         *
-         * @var int
-         */
-        private const MANY_SLIDES = 8;
 
         /**
          * Overlay Grid page shapes and the posts each page holds: one large tile
@@ -100,31 +88,22 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
         private const ALLOWED_MEDIA_POSITIONS = array( 'left', 'right' );
 
         /**
-         * Transition effects the carousel accepts.
+         * Class that names the block's wrapper.
          *
-         * @since 1.2.3
+         * @since 1.2.4
          *
-         * @var string[]
+         * @var string
          */
-        private const ALLOWED_CAROUSEL_EFFECTS = array( 'slide', 'coverflow', 'fade', 'cube', 'flip', 'cards' );
+        public const WRAPPER_CLASS = 'gslider-post-carousel-wrapper';
 
         /**
-         * Effects that stack the slides and show one post at a time.
+         * Class the Swiper settings select the pagination by.
          *
-         * @since 1.2.3
+         * @since 1.2.4
          *
-         * @var string[]
+         * @var string
          */
-        private const SINGLE_POST_EFFECTS = array( 'fade', 'cube', 'flip', 'cards' );
-
-        /**
-         * Effects that turn or stack the slides in 3D and cannot run vertically.
-         *
-         * @since 1.2.3
-         *
-         * @var string[]
-         */
-        private const HORIZONTAL_ONLY_EFFECTS = array( 'coverflow', 'cube', 'flip', 'cards' );
+        public const PAGINATION_CLASS = 'swiper-pagination-post-carousel';
 
         /**
          * Default ordered list of card content elements.
@@ -172,8 +151,18 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 ? (int) ceil( $post_total / self::GRID_PAGE_SIZES[ $context['grid_page_shape'] ] )
                 : $post_total;
 
-            $swiper_settings    = self::build_swiper_settings( $attributes, $context );
-            $wrapper_attributes = self::build_wrapper_attributes( $context, $swiper_settings );
+            // Each Overlay Grid slide is a page of up to five posts.
+            $carousel_attributes = 'grid' === $context['post_layout_mode']
+                ? array( 'carouselPerColumn' => array( 'Desktop' => 1, 'Tablet' => 1, 'Mobile' => 1 ) ) + $attributes
+                : $attributes;
+            $swiper_settings     = SwiperSettingsBuilder::build( $carousel_attributes, $context, self::PAGINATION_CLASS );
+            $wrapper_attributes  = WrapperBuilder::build(
+                $context,
+                $swiper_settings,
+                self::WRAPPER_CLASS,
+                array( 'is-layout-' . $context['post_layout_mode'], 'is-preset-' . $context['preset_style'] ),
+                self::layout_classes( $context )
+            );
 
             $is_grid_layout    = 'grid' === $context['post_layout_mode'];
             $cards_html        = array();
@@ -191,9 +180,9 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
 
             $is_marquee         = 'marquee' === ( $context['carousel_mode'] ?? 'carousel' );
             $nav_inside         = ! $is_marquee ? NavigationBuilder::render_navigation( 'inside', $context['navigation'] ) : '';
-            $pagination_inside  = ! $is_marquee ? NavigationBuilder::render_pagination( 'inside', $context['block_id'], $context['any_pagination_enabled'], $context['pagination_position_type'] ) : '';
+            $pagination_inside  = ! $is_marquee ? NavigationBuilder::render_pagination( 'inside', $context['block_id'], $context['any_pagination_enabled'], $context['pagination_position_type'], self::PAGINATION_CLASS, SwiperSettingsBuilder::pagination_style( $attributes['paginationType'] ?? '' ) ) : '';
             $nav_outside        = ! $is_marquee ? NavigationBuilder::render_navigation( 'outside', $context['navigation'] ) : '';
-            $pagination_outside = ! $is_marquee ? NavigationBuilder::render_pagination( 'outside', $context['block_id'], $context['any_pagination_enabled'], $context['pagination_position_type'] ) : '';
+            $pagination_outside = ! $is_marquee ? NavigationBuilder::render_pagination( 'outside', $context['block_id'], $context['any_pagination_enabled'], $context['pagination_position_type'], self::PAGINATION_CLASS, SwiperSettingsBuilder::pagination_style( $attributes['paginationType'] ?? '' ) ) : '';
 
             $is_newsroom_layout = 'newsroom' === $context['post_layout_mode'];
             $main_swiper_class  = $is_newsroom_layout ? 'gslider-newsroom-main swiper' : 'swiper';
@@ -202,7 +191,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 : __( 'Post Carousel', 'gslider-blocks' );
 
             $schema_markup = '';
-            if ( ! empty( $context['enable_schema_markup'] ) && self::is_frontend_request() ) {
+            if ( ! empty( $context['enable_schema_markup'] ) && RequestContext::is_frontend_request() ) {
                 $rendered_posts = is_array( $posts_query->posts ) ? $posts_query->posts : array();
                 $schema_markup  = SchemaBuilder::build( $rendered_posts, $attributes, $posts_query );
             }
@@ -277,175 +266,6 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
         }
 
         /**
-         * Determines whether the current execution context is a public frontend page render.
-         *
-         * Excludes admin screens, Gutenberg REST block previews, and syndication feeds.
-         *
-         * @since 1.2.3
-         *
-         * @return bool True on frontend page requests.
-         */
-        private static function is_frontend_request(): bool {
-            if ( is_admin() ) {
-                return false;
-            }
-
-            if ( function_exists( 'wp_is_serving_rest_request' ) && wp_is_serving_rest_request() ) {
-                return false;
-            }
-
-            if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
-                return false;
-            }
-
-            if ( function_exists( 'is_feed' ) && is_feed() ) {
-                return false;
-            }
-
-            return true;
-        }
-
-        /**
-         * Extracts responsive integer values across Desktop, Tablet, and Mobile breakpoints.
-         *
-         * @since 1.2.3
-         *
-         * @param mixed $attr     Scalar value or breakpoint array.
-         * @param array $defaults Default integer map keyed by breakpoint.
-         * @return array<string, int> Responsive integer map.
-         */
-        private static function get_responsive_int( $attr, array $defaults ): array {
-            if ( ! isset( $attr ) ) {
-                return $defaults;
-            }
-            if ( is_array( $attr ) ) {
-                return array(
-                    'Desktop' => intval( $attr['Desktop'] ?? $defaults['Desktop'] ),
-                    'Tablet'  => intval( $attr['Tablet'] ?? $defaults['Tablet'] ),
-                    'Mobile'  => intval( $attr['Mobile'] ?? $defaults['Mobile'] ),
-                );
-            }
-            $val = intval( $attr );
-            return array(
-                'Desktop' => $val,
-                'Tablet'  => $val,
-                'Mobile'  => $val,
-            );
-        }
-
-        /**
-         * Extracts responsive float values across Desktop, Tablet, and Mobile breakpoints.
-         *
-         * @since 1.2.3
-         *
-         * @param mixed $attr     Scalar value or breakpoint array.
-         * @param array $defaults Default float map keyed by breakpoint.
-         * @return array<string, float> Responsive float map.
-         */
-        private static function get_responsive_float( $attr, array $defaults ): array {
-            if ( ! isset( $attr ) ) {
-                return $defaults;
-            }
-            if ( is_array( $attr ) ) {
-                return array(
-                    'Desktop' => floatval( $attr['Desktop'] ?? $defaults['Desktop'] ),
-                    'Tablet'  => floatval( $attr['Tablet'] ?? $defaults['Tablet'] ),
-                    'Mobile'  => floatval( $attr['Mobile'] ?? $defaults['Mobile'] ),
-                );
-            }
-            $val = floatval( $attr );
-            return array(
-                'Desktop' => $val,
-                'Tablet'  => $val,
-                'Mobile'  => $val,
-            );
-        }
-
-        /**
-         * Checks whether a responsive toggle array is truthy on at least one breakpoint.
-         *
-         * @since 1.2.3
-         *
-         * @param mixed $toggle Breakpoint toggle map or missing value.
-         * @return bool True if enabled on Desktop, Tablet, or Mobile.
-         */
-        private static function is_any_breakpoint_enabled( $toggle ): bool {
-            if ( ! is_array( $toggle ) ) {
-                return false;
-            }
-
-            return ! empty( $toggle['Desktop'] ) || ! empty( $toggle['Tablet'] ) || ! empty( $toggle['Mobile'] );
-        }
-
-        /**
-         * Sanitizes a whitespace-delimited list of CSS class names.
-         *
-         * @since 1.2.3
-         *
-         * @param mixed $raw_classes Raw `globalClass` attribute value.
-         * @return string Space-delimited sanitized class names.
-         */
-        private static function sanitize_global_classes( $raw_classes ): string {
-            if ( ! is_string( $raw_classes ) ) {
-                return '';
-            }
-
-            $parts = preg_split( '/\s+/', trim( $raw_classes ) );
-            if ( ! is_array( $parts ) ) {
-                return '';
-            }
-
-            return implode( ' ', array_filter( array_map( 'sanitize_html_class', $parts ) ) );
-        }
-
-        /**
-         * Sanitizes a CSS color value ensuring valid hex/rgba or safe fallback.
-         *
-         * @since 1.2.3
-         *
-         * @param mixed  $color    Raw attribute color value.
-         * @param string $fallback Fallback color when invalid.
-         * @return string Valid color string or fallback.
-         */
-        private static function sanitize_color_value( $color, string $fallback ): string {
-            if ( ! is_string( $color ) || '' === trim( $color ) ) {
-                return $fallback;
-            }
-            $trimmed = trim( $color );
-            if ( preg_match( '/^#([A-Fa-f0-9]{3}){1,2}$/', $trimmed ) ) {
-                return $trimmed;
-            }
-            if ( preg_match( '/^rgba?\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*(?:,\s*[\d.]+\s*)?\)$/i', $trimmed ) ) {
-                return $trimmed;
-            }
-            if ( preg_match( '/^hsla?\(\s*[\d.]+\s*(?:deg|rad|turn)?\s*,\s*[\d.]+%\s*,\s*[\d.]+%\s*(?:,\s*[\d.]+%?\s*)?\)$/i', $trimmed ) ) {
-                return $trimmed;
-            }
-            if ( preg_match( '/^var\(--[a-zA-Z0-9_-]+\)$/', $trimmed ) ) {
-                return $trimmed;
-            }
-            return $fallback;
-        }
-
-        /**
-         * Validates dynamic HTML wrapper tags against the safe structural allowlist.
-         *
-         * @since 1.2.3
-         *
-         * @param mixed  $raw_tag  Raw attribute tag string.
-         * @param string $fallback Fallback tag when invalid.
-         * @return string Safe lowercase HTML tag name.
-         */
-        private static function validate_html_tag( $raw_tag, string $fallback ): string {
-            if ( ! is_string( $raw_tag ) ) {
-                return $fallback;
-            }
-
-            $sanitized = strtolower( sanitize_key( $raw_tag ) );
-            return in_array( $sanitized, self::ALLOWED_HTML_TAGS, true ) ? $sanitized : $fallback;
-        }
-
-        /**
          * Normalizes and completes the ordered array of card element keys.
          *
          * @since 1.2.3
@@ -467,6 +287,26 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
         }
 
         /**
+         * What the card layout fixes about the slides, as CarouselEffect reads it.
+         *
+         * The Overlay Grid shows a page of posts per slide in any carousel
+         * mode, and the Newsroom Stage shows one post at a time.
+         *
+         * @since 1.2.4
+         *
+         * @param array $attributes Block attributes.
+         * @return array<string, bool> `paged` and `stage`.
+         */
+        private static function slide_layout( array $attributes ): array {
+            $layout_mode = isset( $attributes['postLayoutMode'] ) && is_string( $attributes['postLayoutMode'] ) ? sanitize_key( $attributes['postLayoutMode'] ) : 'classic';
+
+            return array(
+                'paged' => 'grid' === $layout_mode,
+                'stage' => 'newsroom' === $layout_mode,
+            );
+        }
+
+        /**
          * Resolves the Swiper transition effect for a set of block attributes.
          *
          * An unknown value falls back to `slide`. Swiper's fade, cube, flip and
@@ -481,16 +321,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
          * @return string `slide`, `coverflow`, `fade`, `cube`, `flip` or `cards`.
          */
         public static function resolve_carousel_effect( array $attributes ): string {
-            $effect = isset( $attributes['carouselEffect'] ) && is_string( $attributes['carouselEffect'] ) ? $attributes['carouselEffect'] : 'slide';
-            if ( ! in_array( $effect, self::ALLOWED_CAROUSEL_EFFECTS, true ) ) {
-                return 'slide';
-            }
-
-            if ( in_array( $effect, self::SINGLE_POST_EFFECTS, true ) && ! self::shows_one_post_per_view( $attributes ) ) {
-                return 'slide';
-            }
-
-            return $effect;
+            return CarouselEffect::resolve_effect( $attributes, self::slide_layout( $attributes ) );
         }
 
         /**
@@ -506,35 +337,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
          * @return bool Whether one post shows per view.
          */
         public static function shows_one_post_per_view( array $attributes ): bool {
-            $layout_mode = isset( $attributes['postLayoutMode'] ) && is_string( $attributes['postLayoutMode'] ) ? sanitize_key( $attributes['postLayoutMode'] ) : 'classic';
-            if ( 'grid' === $layout_mode ) {
-                // The Overlay Grid always shows one page and ignores the carousel mode and spotlight.
-                return true;
-            }
-
-            $carousel_mode = isset( $attributes['carouselMode'] ) && is_string( $attributes['carouselMode'] ) ? sanitize_key( $attributes['carouselMode'] ) : 'carousel';
-            if ( in_array( $carousel_mode, array( 'marquee', 'mobile-only' ), true ) || ! empty( $attributes['enableSpotlight'] ) ) {
-                return false;
-            }
-
-            if ( 'newsroom' === $layout_mode ) {
-                return true;
-            }
-
-            $per_column = isset( $attributes['carouselPerColumn'] ) && is_array( $attributes['carouselPerColumn'] ) ? $attributes['carouselPerColumn'] : array();
-            $defaults   = array(
-                'Desktop' => 3,
-                'Tablet'  => 2,
-                'Mobile'  => 1,
-            );
-            foreach ( $defaults as $device => $default ) {
-                $columns = isset( $per_column[ $device ] ) && is_scalar( $per_column[ $device ] ) ? (int) $per_column[ $device ] : $default;
-                if ( 1 !== $columns ) {
-                    return false;
-                }
-            }
-
-            return true;
+            return CarouselEffect::shows_one_per_view( $attributes, self::slide_layout( $attributes ) );
         }
 
         /**
@@ -552,15 +355,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
          * @return bool Whether to render the strip.
          */
         public static function shows_thumb_strip( array $attributes ): bool {
-            if ( empty( $attributes['showThumbsNav'] ) ) {
-                return false;
-            }
-            $layout_mode = isset( $attributes['postLayoutMode'] ) && is_string( $attributes['postLayoutMode'] ) ? sanitize_key( $attributes['postLayoutMode'] ) : 'classic';
-            if ( in_array( $layout_mode, array( 'newsroom', 'grid' ), true ) ) {
-                return false;
-            }
-            $carousel_mode = isset( $attributes['carouselMode'] ) && is_string( $attributes['carouselMode'] ) ? sanitize_key( $attributes['carouselMode'] ) : 'carousel';
-            return 'carousel' === $carousel_mode;
+            return CarouselEffect::shows_thumb_strip( $attributes, self::slide_layout( $attributes ) );
         }
 
         /**
@@ -578,324 +373,29 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
          * @return string `horizontal` or `vertical`.
          */
         public static function resolve_carousel_direction( array $attributes ): string {
-            if ( ! isset( $attributes['carouselDirection'] ) || 'vertical' !== $attributes['carouselDirection'] ) {
-                return 'horizontal';
-            }
-
-            $carousel_mode = isset( $attributes['carouselMode'] ) && is_string( $attributes['carouselMode'] ) ? sanitize_key( $attributes['carouselMode'] ) : 'carousel';
-            $layout_mode   = isset( $attributes['postLayoutMode'] ) && is_string( $attributes['postLayoutMode'] ) ? sanitize_key( $attributes['postLayoutMode'] ) : 'classic';
-            if ( 'carousel' !== $carousel_mode || ! empty( $attributes['enableSpotlight'] ) || in_array( $layout_mode, array( 'newsroom', 'grid' ), true ) ) {
-                return 'horizontal';
-            }
-
-            if ( in_array( self::resolve_carousel_effect( $attributes ), self::HORIZONTAL_ONLY_EFFECTS, true ) ) {
-                return 'horizontal';
-            }
-
-            return 'vertical';
+            return CarouselEffect::resolve_direction( $attributes, self::slide_layout( $attributes ) );
         }
 
         /**
-         * Slides per view of one breakpoint of the standard carousel.
+         * Wrapper classes that shape the current card layout: the Overlay Grid
+         * page shape, the hero content alignment or the newsroom queue side.
          *
-         * A whole number stays an integer. A decimal, such as 1.2 to show part of
-         * the next card, is kept to two places; the spotlight always uses one. A
-         * missing or non-numeric value falls back, and the count is at least one.
+         * @since 1.2.4
          *
-         * @param mixed $value        Stored column count for the breakpoint.
-         * @param int   $fallback     Count used when the value is missing.
-         * @param bool  $is_spotlight Whether the centred spotlight is on.
-         * @return int|float Slides per view for Swiper.
+         * @param array $context Compiled block rendering context.
+         * @return string[] Layout classes, empty for the other layouts.
          */
-        private static function slides_per_view( $value, int $fallback, bool $is_spotlight ) {
-            $count = is_numeric( $value ) ? max( 1.0, (float) $value ) : (float) $fallback;
-            if ( $is_spotlight ) {
-                return round( $count, 2 );
+        private static function layout_classes( array $context ): array {
+            switch ( $context['post_layout_mode'] ) {
+                case 'grid':
+                    return array( 'is-grid-shape-' . $context['grid_page_shape'] );
+                case 'hero':
+                    return array( 'hero-align-' . $context['hero_content_alignment'] );
+                case 'newsroom':
+                    return array( 'queue-position-' . $context['newsroom_queue_position'] );
+                default:
+                    return array();
             }
-            return floor( $count ) === $count ? (int) $count : round( $count, 2 );
-        }
-
-        /**
-         * Compiles responsive Swiper configuration payload from block attributes and render context.
-         *
-         * @since 1.2.3
-         *
-         * @param array $attributes Raw block attributes.
-         * @param array $context    Compiled block rendering context.
-         * @return array<string, mixed> Swiper configuration array.
-         */
-        private static function build_swiper_settings( array $attributes, array $context ): array {
-            $carousel_mode = $context['carousel_mode'] ?? 'carousel';
-            if ( 'marquee' === $carousel_mode ) {
-                $marquee_speed           = isset( $context['marquee_speed'] ) ? (int) $context['marquee_speed'] : 6000;
-                $marquee_pause           = ! empty( $context['marquee_pause_on_hover'] );
-                $carousel_per_column     = isset( $attributes['carouselPerColumn'] ) && is_array( $attributes['carouselPerColumn'] )
-                    ? $attributes['carouselPerColumn']
-                    : array( 'Desktop' => 3, 'Tablet' => 2, 'Mobile' => 1 );
-                $carousel_per_column_gap = isset( $attributes['carouselPerColumnGap'] ) && is_array( $attributes['carouselPerColumnGap'] )
-                    ? $attributes['carouselPerColumnGap']
-                    : array( 'Desktop' => 10, 'Tablet' => 10, 'Mobile' => 10 );
-
-                return array(
-                    'effect'         => 'slide',
-                    'freeMode'       => array(
-                        'enabled'  => true,
-                        'momentum' => false,
-                    ),
-                    'loop'           => true,
-                    'allowTouchMove' => false,
-                    'speed'          => $marquee_speed,
-                    'autoplay'       => array(
-                        'delay'                => 0,
-                        'disableOnInteraction' => false,
-                        'pauseOnMouseEnter'    => $marquee_pause,
-                    ),
-                    'breakpoints'    => array(
-                        0    => array(
-                            'slidesPerView' => isset( $carousel_per_column['Mobile'] ) ? (int) $carousel_per_column['Mobile'] : 1,
-                            'spaceBetween'  => isset( $carousel_per_column_gap['Mobile'] ) ? (int) $carousel_per_column_gap['Mobile'] : 0,
-                            'speed'         => $marquee_speed,
-                            'autoplay'      => array( 'delay' => 0 ),
-                            'navigation'    => array( 'enabled' => false ),
-                            'pagination'    => array( 'enabled' => false ),
-                        ),
-                        768  => array(
-                            'slidesPerView' => isset( $carousel_per_column['Tablet'] ) ? (int) $carousel_per_column['Tablet'] : 2,
-                            'spaceBetween'  => isset( $carousel_per_column_gap['Tablet'] ) ? (int) $carousel_per_column_gap['Tablet'] : 20,
-                            'speed'         => $marquee_speed,
-                            'autoplay'      => array( 'delay' => 0 ),
-                            'navigation'    => array( 'enabled' => false ),
-                            'pagination'    => array( 'enabled' => false ),
-                        ),
-                        1025 => array(
-                            'slidesPerView' => isset( $carousel_per_column['Desktop'] ) ? (int) $carousel_per_column['Desktop'] : 3,
-                            'spaceBetween'  => isset( $carousel_per_column_gap['Desktop'] ) ? (int) $carousel_per_column_gap['Desktop'] : 20,
-                            'speed'         => $marquee_speed,
-                            'autoplay'      => array( 'delay' => 0 ),
-                            'navigation'    => array( 'enabled' => false ),
-                            'pagination'    => array( 'enabled' => false ),
-                        ),
-                    ),
-                    'navigation'     => array( 'enabled' => false ),
-                    'pagination'     => array( 'enabled' => false ),
-                );
-            }
-
-            $carousel_per_column     = isset( $attributes['carouselPerColumn'] ) && is_array( $attributes['carouselPerColumn'] )
-                ? $attributes['carouselPerColumn']
-                : array( 'Desktop' => 3, 'Tablet' => 2, 'Mobile' => 1 );
-            if ( 'grid' === $context['post_layout_mode'] ) {
-                // Each slide is a page of up to five posts.
-                $carousel_per_column = array( 'Desktop' => 1, 'Tablet' => 1, 'Mobile' => 1 );
-            }
-            $carousel_per_column_gap = isset( $attributes['carouselPerColumnGap'] ) && is_array( $attributes['carouselPerColumnGap'] )
-                ? $attributes['carouselPerColumnGap']
-                : array( 'Desktop' => 10, 'Tablet' => 10, 'Mobile' => 10 );
-            $speed                   = isset( $attributes['speed'] ) && is_array( $attributes['speed'] )
-                ? $attributes['speed']
-                : array( 'Desktop' => 800, 'Tablet' => 800, 'Mobile' => 800 );
-            $autoplay                = ! empty( $attributes['autoplay'] );
-            $autoplay_delay          = isset( $attributes['autoplayDelay'] ) && is_array( $attributes['autoplayDelay'] )
-                ? $attributes['autoplayDelay']
-                : array( 'Desktop' => 5000, 'Tablet' => 5000, 'Mobile' => 5000 );
-            $infinite_loop           = isset( $attributes['infiniteLoop'] ) ? (bool) $attributes['infiniteLoop'] : true;
-            $allow_touch_move        = isset( $attributes['allowTouchMove'] ) ? (bool) $attributes['allowTouchMove'] : true;
-            // Gutenberg omits attributes left at their default (on), so a missing value means on.
-            $pause_on_hover          = ! isset( $attributes['pauseOnHover'] ) || ! empty( $attributes['pauseOnHover'] );
-            $stop_on_last_slide      = ! empty( $attributes['stopOnLastSlide'] );
-            $reverse_direction       = ! empty( $attributes['reverseDirection'] );
-            $carousel_effect         = self::resolve_carousel_effect( $attributes );
-            $mousewheel_control      = ! empty( $attributes['mousewheelControl'] );
-            $keyboard_navigation     = ! empty( $attributes['keyboardNavigation'] );
-            $pagination_type         = isset( $attributes['paginationType'] ) ? sanitize_text_field( (string) $attributes['paginationType'] ) : 'bullets';
-            // Dynamic bullets follow the slide direction; a vertical carousel keeps its bullets in a row.
-            // A long carousel gets them even when the setting is off: one dot per slide would wrap.
-            $dynamic_bullets         = ( ! empty( $attributes['dynamicBullets'] ) || ( $context['slide_count'] ?? 0 ) > self::MANY_SLIDES )
-                && 'vertical' !== ( $context['carousel_direction'] ?? 'horizontal' );
-
-            $nav_enabled_data        = $context['navigation_enabled_data'];
-            $pagination_enabled_data = $context['pagination_enabled_data'];
-            $block_id                = $context['block_id'];
-            $is_spotlight            = ! empty( $context['enable_spotlight'] );
-
-            $swiper_config = array(
-                'effect'         => $carousel_effect,
-                'breakpoints'    => array(
-                    0    => array(
-                        'slidesPerView' => self::slides_per_view( $carousel_per_column['Mobile'] ?? null, 1, $is_spotlight ),
-                        'spaceBetween'  => isset( $carousel_per_column_gap['Mobile'] ) ? (int) $carousel_per_column_gap['Mobile'] : 0,
-                        'speed'         => isset( $speed['Mobile'] ) ? (int) $speed['Mobile'] : 800,
-                        'autoplay'      => $autoplay ? array( 'delay' => isset( $autoplay_delay['Mobile'] ) ? (int) $autoplay_delay['Mobile'] : 5000 ) : false,
-                        'navigation'    => array( 'enabled' => $nav_enabled_data['Mobile'] ),
-                        'pagination'    => array( 'enabled' => $pagination_enabled_data['Mobile'] ),
-                    ),
-                    768  => array(
-                        'slidesPerView' => self::slides_per_view( $carousel_per_column['Tablet'] ?? null, 2, $is_spotlight ),
-                        'spaceBetween'  => isset( $carousel_per_column_gap['Tablet'] ) ? (int) $carousel_per_column_gap['Tablet'] : 20,
-                        'speed'         => isset( $speed['Tablet'] ) ? (int) $speed['Tablet'] : 800,
-                        'autoplay'      => $autoplay ? array( 'delay' => isset( $autoplay_delay['Tablet'] ) ? (int) $autoplay_delay['Tablet'] : 5000 ) : false,
-                        'navigation'    => array( 'enabled' => $nav_enabled_data['Tablet'] ),
-                        'pagination'    => array( 'enabled' => $pagination_enabled_data['Tablet'] ),
-                    ),
-                    1025 => array(
-                        'slidesPerView' => self::slides_per_view( $carousel_per_column['Desktop'] ?? null, 3, $is_spotlight ),
-                        'spaceBetween'  => isset( $carousel_per_column_gap['Desktop'] ) ? (int) $carousel_per_column_gap['Desktop'] : 20,
-                        'speed'         => isset( $speed['Desktop'] ) ? (int) $speed['Desktop'] : 800,
-                        'autoplay'      => $autoplay ? array( 'delay' => isset( $autoplay_delay['Desktop'] ) ? (int) $autoplay_delay['Desktop'] : 5000 ) : false,
-                        'navigation'    => array( 'enabled' => $nav_enabled_data['Desktop'] ),
-                        'pagination'    => array( 'enabled' => $pagination_enabled_data['Desktop'] ),
-                    ),
-                ),
-                'loop'           => $infinite_loop,
-                'autoplay'       => $autoplay ? array(
-                    'pauseOnMouseEnter'    => $pause_on_hover || $context['enable_tilt'] || 'none' !== $context['card_hover_animation'],
-                    'disableOnInteraction' => false,
-                    'stopOnLastSlide'      => $stop_on_last_slide,
-                    'reverseDirection'     => $reverse_direction,
-                ) : false,
-                'allowTouchMove' => $allow_touch_move,
-                'mousewheel'     => $mousewheel_control,
-                'keyboard'       => $keyboard_navigation ? array(
-                    'enabled'        => true,
-                    'onlyInViewport' => true,
-                    'pageUpDown'     => false,
-                ) : false,
-                'navigation'     => array(
-                    'enabled' => $context['any_navigation_enabled'],
-                    'nextEl'  => '.' . $block_id . ' .swiper-button-next',
-                    'prevEl'  => '.' . $block_id . ' .swiper-button-prev',
-                ),
-                'pagination'     => array(
-                    'enabled'        => $context['any_pagination_enabled'],
-                    'el'             => '.' . $block_id . ' .swiper-pagination-post-carousel',
-                    'type'           => $pagination_type,
-                    'dynamicBullets' => 'bullets' === $pagination_type ? $dynamic_bullets : false,
-                    'clickable'      => true,
-                ),
-            );
-
-            if ( ! empty( $context['enable_spotlight'] ) ) {
-                $swiper_config['centeredSlides'] = true;
-            }
-
-            if ( 'vertical' === ( $context['carousel_direction'] ?? 'horizontal' ) ) {
-                $swiper_config['direction'] = 'vertical';
-                // The progress bar stays a horizontal bar, as in a horizontal carousel.
-                $swiper_config['pagination']['progressbarOpposite'] = true;
-            }
-
-            // Cross-fade hides the outgoing slide, which would show through a transparent card.
-            if ( 'fade' === $carousel_effect ) {
-                $swiper_config['fadeEffect'] = array( 'crossFade' => true );
-            }
-
-            if ( 'mobile-only' === $carousel_mode ) {
-                $swiper_config['breakpoints'][1025] = array(
-                    'enabled'       => false,
-                    'slidesPerView' => isset( $carousel_per_column['Desktop'] ) ? (int) $carousel_per_column['Desktop'] : 3,
-                );
-            }
-
-            return $swiper_config;
-        }
-
-        /**
-         * Builds the serialized wrapper attribute string using `get_block_wrapper_attributes()`.
-         *
-         * @since 1.2.3
-         *
-         * @param array $context         Compiled block rendering context.
-         * @param array $swiper_settings Compiled Swiper configuration.
-         * @return string Escaped wrapper attribute string.
-         */
-        private static function build_wrapper_attributes( array $context, array $swiper_settings ): string {
-            $wrapper_classes = array(
-                'gslider-post-carousel-wrapper',
-                $context['block_id'],
-                'is-layout-' . $context['post_layout_mode'],
-                'is-preset-' . $context['preset_style'],
-                'is-mode-' . $context['carousel_mode'],
-                $context['navigation']['position_type'],
-                $context['navigation']['arrow_position'],
-                $context['global_class'],
-            );
-
-            if ( ! empty( $context['show_autoplay_progress'] ) && 'marquee' !== $context['carousel_mode'] ) {
-                $wrapper_classes[] = 'has-autoplay-progress';
-            }
-
-            if ( 'vertical' === ( $context['carousel_direction'] ?? 'horizontal' ) ) {
-                $wrapper_classes[] = 'is-direction-vertical';
-            }
-
-            if ( 'grid' === $context['post_layout_mode'] ) {
-                $wrapper_classes[] = 'is-grid-shape-' . $context['grid_page_shape'];
-            }
-
-            if ( ! empty( $context['show_thumb_strip'] ) ) {
-                $wrapper_classes[] = 'has-thumb-strip';
-                if ( 'fill' === $context['thumb_strip_size'] ) {
-                    $wrapper_classes[] = 'is-thumbs-fill';
-                }
-            }
-
-            if ( 'hero' === $context['post_layout_mode'] ) {
-                $wrapper_classes[] = 'hero-align-' . $context['hero_content_alignment'];
-            }
-
-            if ( 'newsroom' === $context['post_layout_mode'] ) {
-                $wrapper_classes[] = 'queue-position-' . $context['newsroom_queue_position'];
-            }
-
-            if ( ! empty( $context['enable_spotlight'] ) ) {
-                $wrapper_classes[] = 'is-spotlight';
-            }
-
-            if ( 'none' !== $context['card_hover_animation'] ) {
-                $wrapper_classes[] = 'gslider-card-hover-' . $context['card_hover_animation'];
-            }
-
-            if ( $context['any_pagination_enabled'] ) {
-                $wrapper_classes[] = 'has-pagination';
-            }
-
-            if ( ! empty( $context['equal_height'] ) ) {
-                $wrapper_classes[] = 'has-equal-height';
-            }
-
-            $wrapper_data = array(
-                'class'                => implode( ' ', array_filter( $wrapper_classes ) ),
-                'data-swiper-settings' => wp_json_encode( $swiper_settings ),
-            );
-
-            if ( '' !== $context['global_id'] ) {
-                $wrapper_data['id'] = $context['global_id'];
-            }
-
-            if ( $context['has_entrance_animation'] ) {
-                $wrapper_data['data-animation-settings'] = wp_json_encode(
-                    array(
-                        'duration' => $context['animation_duration'],
-                        'delay'    => $context['animation_delay'],
-                        'offset'   => $context['animation_offset'],
-                        'easing'   => $context['animation_easing'],
-                    )
-                );
-            }
-
-            if ( $context['enable_stagger'] && $context['has_entrance_animation'] ) {
-                $wrapper_data['data-stagger-enabled'] = '1';
-                $wrapper_data['data-stagger-delay']   = wp_json_encode( $context['stagger_delay'] );
-            }
-
-            if ( $context['enable_tilt'] ) {
-                $wrapper_data['data-tilt-max']         = wp_json_encode( $context['tilt_max_angle'] );
-                $wrapper_data['data-tilt-perspective'] = wp_json_encode( $context['tilt_perspective'] );
-                $wrapper_data['data-tilt-scale']       = wp_json_encode( $context['tilt_scale'] );
-                $wrapper_data['data-tilt-speed']       = wp_json_encode( $context['tilt_speed'] );
-            }
-
-            return get_block_wrapper_attributes( $wrapper_data );
         }
 
         /**
@@ -936,13 +436,13 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
 
             $read_more_icon_switcher = isset( $attributes['readMoreButtonIconSwitcher'] ) ? (bool) $attributes['readMoreButtonIconSwitcher'] : true;
             $read_more_icon_type     = isset( $attributes['readMoreButtonIconType'] ) ? sanitize_text_field( (string) $attributes['readMoreButtonIconType'] ) : 'icon';
-            $read_more_icon_html_raw = isset( $attributes['readMoreButtonIconHtml'] ) ? $attributes['readMoreButtonIconHtml'] : '';
             $read_more_icon_img_url  = isset( $attributes['readMoreButtonIconImageUrl'] ) ? esc_url_raw( (string) $attributes['readMoreButtonIconImageUrl'] ) : '';
+            // IconMarkup::resolve() already sanitizes saved markup.
             $read_more_svg_icon_html = ( $read_more_icon_switcher && 'icon' === $read_more_icon_type )
-                ? SupportSVG::sanitize_inline_svg( $read_more_icon_html_raw )
+                ? IconMarkup::resolve( $attributes, 'readMoreButtonIcon', 'arrow-right' )
                 : '';
 
-            $any_navigation_enabled = self::is_any_breakpoint_enabled( $show_navigation );
+            $any_navigation_enabled = AttributeSanitizer::is_any_breakpoint_enabled( $show_navigation );
             $nav_position_type      = isset( $attributes['navigationArrowPositionType'] ) ? sanitize_text_field( (string) $attributes['navigationArrowPositionType'] ) : 'outside';
             $nav_arrow_position     = isset( $attributes['navigationArrowPosition'] ) ? sanitize_text_field( (string) $attributes['navigationArrowPosition'] ) : 'center';
 
@@ -984,7 +484,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 && ( ! isset( $attributes['showPlayPause'] ) || ! empty( $attributes['showPlayPause'] ) );
             $raw_progress_pos           = isset( $attributes['autoplayProgressPosition'] ) ? sanitize_key( (string) $attributes['autoplayProgressPosition'] ) : 'top';
             $autoplay_progress_position = in_array( $raw_progress_pos, array( 'top', 'bottom' ), true ) ? $raw_progress_pos : 'top';
-            $autoplay_progress_color    = self::sanitize_color_value( $attributes['autoplayProgressColor'] ?? null, '#007cba' );
+            $autoplay_progress_color    = AttributeSanitizer::sanitize_color_value( $attributes['autoplayProgressColor'] ?? null, '#007cba' );
             $autoplay_progress_height   = isset( $attributes['autoplayProgressHeight'] ) ? max( 1, min( 30, intval( $attributes['autoplayProgressHeight'] ) ) ) : 4;
             $desktop_grid_columns       = isset( $attributes['desktopGridColumns'] ) ? max( 1, min( 6, intval( $attributes['desktopGridColumns'] ) ) ) : 3;
             $desktop_grid_gap           = isset( $attributes['desktopGridGap'] ) ? max( 0, min( 100, intval( $attributes['desktopGridGap'] ) ) ) : 24;
@@ -992,7 +492,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
             return array(
                 'block_id'                               => isset( $attributes['blockId'] ) ? sanitize_html_class( (string) $attributes['blockId'] ) : '',
                 'global_id'                              => isset( $attributes['globalID'] ) ? sanitize_html_class( (string) $attributes['globalID'] ) : '',
-                'global_class'                           => self::sanitize_global_classes( $attributes['globalClass'] ?? '' ),
+                'global_class'                           => AttributeSanitizer::sanitize_global_classes( $attributes['globalClass'] ?? '' ),
                 'post_layout_mode'                       => $post_layout_mode,
                 'grid_page_shape'                        => isset( $attributes['gridPageShape'] ) && is_string( $attributes['gridPageShape'] ) && isset( self::GRID_PAGE_SIZES[ $attributes['gridPageShape'] ] ) ? $attributes['gridPageShape'] : '1-4',
                 'preset_style'                           => $preset_style,
@@ -1009,10 +509,10 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 'newsroom_queue_position'                => $queue_position,
                 'overlay_gradient_scrim'                 => '' !== $raw_scrim ? $raw_scrim : $default_scrim,
                 'overlay_scrim_height'                   => isset( $attributes['overlayScrimHeight'] ) ? min( 100, max( 40, intval( $attributes['overlayScrimHeight'] ) ) ) : 75,
-                'timeline_stem_color'                    => self::sanitize_color_value( $attributes['timelineStemColor'] ?? null, '#e2e8f0' ),
+                'timeline_stem_color'                    => AttributeSanitizer::sanitize_color_value( $attributes['timelineStemColor'] ?? null, '#e2e8f0' ),
                 'timeline_stem_thickness'                => isset( $attributes['timelineStemThickness'] ) ? min( 10, max( 1, intval( $attributes['timelineStemThickness'] ) ) ) : 2,
                 'timeline_dot_size'                      => isset( $attributes['timelineDotSize'] ) ? min( 48, max( 8, intval( $attributes['timelineDotSize'] ) ) ) : 16,
-                'timeline_dot_color'                     => self::sanitize_color_value( $attributes['timelineDotColor'] ?? null, '#007cba' ),
+                'timeline_dot_color'                     => AttributeSanitizer::sanitize_color_value( $attributes['timelineDotColor'] ?? null, '#007cba' ),
                 'timeline_date_position'                 => isset( $attributes['timelineDatePosition'] ) && in_array( $attributes['timelineDatePosition'], array( 'above', 'below' ), true ) ? $attributes['timelineDatePosition'] : 'above',
                 'equal_height'                           => isset( $attributes['equalHeight'] ) ? (bool) $attributes['equalHeight'] : true,
                 'enable_card_clickable_link'             => ! empty( $attributes['enableCardClickableLink'] ),
@@ -1021,16 +521,16 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 'enable_fallback_thumbnail'              => isset( $attributes['enableFallbackThumbnail'] ) ? (bool) $attributes['enableFallbackThumbnail'] : true,
                 'fallback_thumbnail_url'                 => isset( $attributes['fallbackThumbnailUrl'] ) ? esc_url_raw( (string) $attributes['fallbackThumbnailUrl'] ) : '',
                 'fallback_thumbnail_id'                  => isset( $attributes['fallbackThumbnailId'] ) ? max( 0, intval( $attributes['fallbackThumbnailId'] ) ) : 0,
-                'post_title_html_tag'                    => self::validate_html_tag( $attributes['postTitleHtmlTag'] ?? 'h3', 'h3' ),
-                'post_excerpt_html_tag'                  => self::validate_html_tag( $attributes['postExcerptHtmlTag'] ?? 'p', 'p' ),
+                'post_title_html_tag'                    => AttributeSanitizer::validate_html_tag( $attributes['postTitleHtmlTag'] ?? 'h3', 'h3' ),
+                'post_excerpt_html_tag'                  => AttributeSanitizer::validate_html_tag( $attributes['postExcerptHtmlTag'] ?? 'p', 'p' ),
                 'enable_post_excerpt_limit'              => ! empty( $attributes['enablePostExcerptLimit'] ),
                 'post_excerpt_limit_type'                => isset( $attributes['postExcerptLimitType'] ) ? sanitize_text_field( (string) $attributes['postExcerptLimitType'] ) : 'words',
-                'post_excerpt_limit'                     => self::get_responsive_int( $attributes['postExcerptLimit'] ?? null, array( 'Desktop' => 20, 'Tablet' => 20, 'Mobile' => 20 ) ),
+                'post_excerpt_limit'                     => AttributeSanitizer::get_responsive_int( $attributes['postExcerptLimit'] ?? null, array( 'Desktop' => 20, 'Tablet' => 20, 'Mobile' => 20 ) ),
                 'post_excerpt_limit_suffix'              => isset( $attributes['postExcerptLimitSuffix'] ) ? sanitize_text_field( (string) $attributes['postExcerptLimitSuffix'] ) : '...',
                 'post_excerpt_source'                    => isset( $attributes['postExcerptSource'] ) ? sanitize_text_field( (string) $attributes['postExcerptSource'] ) : 'auto',
                 'enable_post_title_limit'                => ! empty( $attributes['enablePostTitleLimit'] ),
                 'post_title_limit_type'                  => isset( $attributes['postTitleLimitType'] ) ? sanitize_text_field( (string) $attributes['postTitleLimitType'] ) : 'words',
-                'post_title_limit'                       => self::get_responsive_int( $attributes['postTitleLimit'] ?? null, array( 'Desktop' => 10, 'Tablet' => 10, 'Mobile' => 10 ) ),
+                'post_title_limit'                       => AttributeSanitizer::get_responsive_int( $attributes['postTitleLimit'] ?? null, array( 'Desktop' => 10, 'Tablet' => 10, 'Mobile' => 10 ) ),
                 'post_title_limit_suffix'                => isset( $attributes['postTitleLimitSuffix'] ) ? sanitize_text_field( (string) $attributes['postTitleLimitSuffix'] ) : '...',
                 'enable_post_title_link'                 => isset( $attributes['enablePostTitleLink'] ) ? (bool) $attributes['enablePostTitleLink'] : true,
                 'post_title_link_target'                 => ! empty( $attributes['postTitleLinkTarget'] ),
@@ -1040,18 +540,18 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 'show_post_title_divider'                => ! empty( $attributes['showPostTitleDivider'] ),
                 'card_entrance_animation'                => $card_entrance_animation,
                 'has_entrance_animation'                 => 'none' !== $card_entrance_animation,
-                'animation_duration'                     => self::get_responsive_int( $attributes['cardEntranceAnimationDuration'] ?? null, array( 'Desktop' => 600, 'Tablet' => 600, 'Mobile' => 600 ) ),
-                'animation_delay'                        => self::get_responsive_int( $attributes['cardEntranceAnimationDelay'] ?? null, array( 'Desktop' => 0, 'Tablet' => 0, 'Mobile' => 0 ) ),
-                'animation_offset'                       => self::get_responsive_int( $attributes['cardEntranceAnimationOffset'] ?? null, array( 'Desktop' => 15, 'Tablet' => 15, 'Mobile' => 15 ) ),
+                'animation_duration'                     => AttributeSanitizer::get_responsive_int( $attributes['cardEntranceAnimationDuration'] ?? null, array( 'Desktop' => 600, 'Tablet' => 600, 'Mobile' => 600 ) ),
+                'animation_delay'                        => AttributeSanitizer::get_responsive_int( $attributes['cardEntranceAnimationDelay'] ?? null, array( 'Desktop' => 0, 'Tablet' => 0, 'Mobile' => 0 ) ),
+                'animation_offset'                       => AttributeSanitizer::get_responsive_int( $attributes['cardEntranceAnimationOffset'] ?? null, array( 'Desktop' => 15, 'Tablet' => 15, 'Mobile' => 15 ) ),
                 'animation_easing'                       => isset( $attributes['cardEntranceAnimationEasing'] ) ? sanitize_text_field( (string) $attributes['cardEntranceAnimationEasing'] ) : 'ease-out',
                 'enable_stagger'                         => ! empty( $attributes['enableStaggerAnimation'] ),
-                'stagger_delay'                          => self::get_responsive_int( $attributes['cardStaggerDelay'] ?? null, array( 'Desktop' => 100, 'Tablet' => 100, 'Mobile' => 100 ) ),
+                'stagger_delay'                          => AttributeSanitizer::get_responsive_int( $attributes['cardStaggerDelay'] ?? null, array( 'Desktop' => 100, 'Tablet' => 100, 'Mobile' => 100 ) ),
                 'card_hover_animation'                   => isset( $attributes['cardHoverAnimation'] ) ? sanitize_html_class( (string) $attributes['cardHoverAnimation'] ) : 'none',
                 'enable_tilt'                            => ! empty( $attributes['enableCardTilt'] ),
-                'tilt_max_angle'                         => self::get_responsive_int( $attributes['cardTiltMaxAngle'] ?? null, array( 'Desktop' => 12, 'Tablet' => 12, 'Mobile' => 12 ) ),
-                'tilt_perspective'                       => self::get_responsive_int( $attributes['cardTiltPerspective'] ?? null, array( 'Desktop' => 800, 'Tablet' => 800, 'Mobile' => 800 ) ),
-                'tilt_scale'                             => self::get_responsive_float( $attributes['cardTiltHoverScale'] ?? null, array( 'Desktop' => 1.02, 'Tablet' => 1.02, 'Mobile' => 1.02 ) ),
-                'tilt_speed'                             => self::get_responsive_int( $attributes['cardTiltTransitionSpeed'] ?? null, array( 'Desktop' => 400, 'Tablet' => 400, 'Mobile' => 400 ) ),
+                'tilt_max_angle'                         => AttributeSanitizer::get_responsive_int( $attributes['cardTiltMaxAngle'] ?? null, array( 'Desktop' => 12, 'Tablet' => 12, 'Mobile' => 12 ) ),
+                'tilt_perspective'                       => AttributeSanitizer::get_responsive_int( $attributes['cardTiltPerspective'] ?? null, array( 'Desktop' => 800, 'Tablet' => 800, 'Mobile' => 800 ) ),
+                'tilt_scale'                             => AttributeSanitizer::get_responsive_float( $attributes['cardTiltHoverScale'] ?? null, array( 'Desktop' => 1.02, 'Tablet' => 1.02, 'Mobile' => 1.02 ) ),
+                'tilt_speed'                             => AttributeSanitizer::get_responsive_int( $attributes['cardTiltTransitionSpeed'] ?? null, array( 'Desktop' => 400, 'Tablet' => 400, 'Mobile' => 400 ) ),
                 'read_more_button_text'                  => ! empty( $attributes['readMoreButtonText'] ) ? sanitize_text_field( (string) $attributes['readMoreButtonText'] ) : __( 'Read More', 'gslider-blocks' ),
                 'read_more_button_link_type'             => isset( $attributes['readMoreButtonLinkType'] ) ? sanitize_text_field( (string) $attributes['readMoreButtonLinkType'] ) : 'post',
                 'read_more_button_link'                  => isset( $attributes['readMoreButtonLink'] ) ? $attributes['readMoreButtonLink'] : '#',
@@ -1076,6 +576,7 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 'taxonomy_max_count'                     => $taxonomy_max_count,
                 'meta_separator'                         => $meta_separator,
                 'carousel_mode'                          => $carousel_mode,
+                'carousel_effect'                        => self::resolve_carousel_effect( $attributes ),
                 'carousel_direction'                     => self::resolve_carousel_direction( $attributes ),
                 'marquee_speed'                          => $marquee_speed,
                 'marquee_pause_on_hover'                 => $marquee_pause_on_hover,
@@ -1089,18 +590,18 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                 'autoplay_progress_height'               => $autoplay_progress_height,
                 'desktop_grid_columns'                   => $desktop_grid_columns,
                 'desktop_grid_gap'                       => $desktop_grid_gap,
-                'any_image_enabled'                      => self::is_any_breakpoint_enabled( $show_featured_image ),
-                'any_title_enabled'                      => self::is_any_breakpoint_enabled( $show_post_title ),
+                'any_image_enabled'                      => AttributeSanitizer::is_any_breakpoint_enabled( $show_featured_image ),
+                'any_title_enabled'                      => AttributeSanitizer::is_any_breakpoint_enabled( $show_post_title ),
                 'all_title_enabled'                      => ! empty( $show_post_title['Desktop'] ) && ! empty( $show_post_title['Tablet'] ) && ! empty( $show_post_title['Mobile'] ),
-                'any_excerpt_enabled'                    => self::is_any_breakpoint_enabled( $show_excerpt ),
-                'any_meta_enabled'                       => self::is_any_breakpoint_enabled( $show_meta ),
-                'any_author_enabled'                     => self::is_any_breakpoint_enabled( $show_meta_author ),
-                'any_avatar_enabled'                     => self::is_any_breakpoint_enabled( $show_meta_avatar ),
-                'any_date_enabled'                       => self::is_any_breakpoint_enabled( $show_meta_date ),
-                'any_taxonomy_enabled'                   => self::is_any_breakpoint_enabled( $show_taxonomy ),
+                'any_excerpt_enabled'                    => AttributeSanitizer::is_any_breakpoint_enabled( $show_excerpt ),
+                'any_meta_enabled'                       => AttributeSanitizer::is_any_breakpoint_enabled( $show_meta ),
+                'any_author_enabled'                     => AttributeSanitizer::is_any_breakpoint_enabled( $show_meta_author ),
+                'any_avatar_enabled'                     => AttributeSanitizer::is_any_breakpoint_enabled( $show_meta_avatar ),
+                'any_date_enabled'                       => AttributeSanitizer::is_any_breakpoint_enabled( $show_meta_date ),
+                'any_taxonomy_enabled'                   => AttributeSanitizer::is_any_breakpoint_enabled( $show_taxonomy ),
                 'any_navigation_enabled'                 => $any_navigation_enabled,
-                'any_pagination_enabled'                 => self::is_any_breakpoint_enabled( $show_pagination ),
-                'any_read_more_button_enabled'           => self::is_any_breakpoint_enabled( $show_read_more ),
+                'any_pagination_enabled'                 => AttributeSanitizer::is_any_breakpoint_enabled( $show_pagination ),
+                'any_read_more_button_enabled'           => AttributeSanitizer::is_any_breakpoint_enabled( $show_read_more ),
                 'pagination_position_type'               => isset( $attributes['paginationPositionType'] ) ? sanitize_text_field( (string) $attributes['paginationPositionType'] ) : 'outside',
                 'content_order'                          => self::normalize_content_order( $attributes['contentOrder'] ?? null ),
                 'navigation_enabled_data'                => array(
@@ -1117,16 +618,17 @@ if ( ! class_exists( PostCarouselRenderer::class, false ) ) {
                     'enabled'          => $any_navigation_enabled,
                     'position_type'    => $nav_position_type,
                     'arrow_position'   => $nav_arrow_position,
+                    'visibility'       => 'hover' === ( $attributes['navigationArrowVisibility'] ?? '' ) ? 'hover' : 'always',
                     'use_custom_icons' => isset( $attributes['navigationArrowsIconSwitcher'] ) ? (bool) $attributes['navigationArrowsIconSwitcher'] : false,
                     'left'             => array(
                         'align'     => isset( $attributes['navigationArrowsIconLeftAlign'] ) ? sanitize_text_field( (string) $attributes['navigationArrowsIconLeftAlign'] ) : 'icon',
-                        'html'      => isset( $attributes['navigationArrowsIconLeftHtml'] ) ? (string) $attributes['navigationArrowsIconLeftHtml'] : '',
+                        'html'      => IconMarkup::resolve( $attributes, 'navigationArrowsIconLeft', 'arrow-left' ),
                         'image_url' => isset( $attributes['navigationArrowsIconLeftImageUrl'] ) ? esc_url_raw( (string) $attributes['navigationArrowsIconLeftImageUrl'] ) : '',
                         'image_alt' => isset( $attributes['navigationArrowsIconLeftImageAlt'] ) ? sanitize_text_field( (string) $attributes['navigationArrowsIconLeftImageAlt'] ) : 'Left Arrow',
                     ),
                     'right'            => array(
                         'align'     => isset( $attributes['navigationArrowsIconRightAlign'] ) ? sanitize_text_field( (string) $attributes['navigationArrowsIconRightAlign'] ) : 'icon',
-                        'html'      => isset( $attributes['navigationArrowsIconRightHtml'] ) ? (string) $attributes['navigationArrowsIconRightHtml'] : '',
+                        'html'      => IconMarkup::resolve( $attributes, 'navigationArrowsIconRight', 'arrow-right' ),
                         'image_url' => isset( $attributes['navigationArrowsIconRightImageUrl'] ) ? esc_url_raw( (string) $attributes['navigationArrowsIconRightImageUrl'] ) : '',
                         'image_alt' => isset( $attributes['navigationArrowsIconRightImageAlt'] ) ? sanitize_text_field( (string) $attributes['navigationArrowsIconRightImageAlt'] ) : 'Right Arrow',
                     ),

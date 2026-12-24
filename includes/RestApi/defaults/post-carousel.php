@@ -177,6 +177,17 @@ return [
 		'Tablet' => 10,
 		'Mobile' => 10,
 	],
+	'carouselRows' => [
+		'Desktop' => 1,
+		'Tablet' => 1,
+		'Mobile' => 1,
+	],
+	'adaptiveHeight' => false,
+	'slidesPerStep' => [
+		'Desktop' => 1,
+		'Tablet' => 1,
+		'Mobile' => 1,
+	],
 	'speed' => [
 		'Desktop' => 800,
 		'Tablet' => 800,
@@ -194,6 +205,8 @@ return [
 	'pauseOnHover' => true,
 	'stopOnLastSlide' => false,
 	'reverseDirection' => false,
+	'centeredSlides' => false,
+	'freeMode' => false,
 	'carouselEffect' => 'slide',
 	'carouselDirection' => 'horizontal',
 	'carouselVerticalHeight' => [
@@ -337,6 +350,7 @@ return [
 	'navigationArrowBoxShadowHoverValues' => [],
 	'navigationArrowBoxShadowHoverCssValue' => '',
 	'navigationArrowPositionType' => 'outside',
+	'navigationArrowVisibility' => 'always',
 	'navigationArrowPosition' => 'center',
 	'navigationArrowDirection' => 'row',
 	'navigationArrowPositionTopOffset' => [

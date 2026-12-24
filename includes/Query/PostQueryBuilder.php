@@ -192,14 +192,37 @@ if ( ! class_exists( PostQueryBuilder::class, false ) ) {
          */
         public static function build_query_args( array $options, int $host_post_id = 0 ): array {
             if ( ! empty( $options['use_related_posts_query'] ) ) {
-                return self::build_related_query_args( $options, $host_post_id );
+                return self::with_product_visibility( self::build_related_query_args( $options, $host_post_id ) );
             }
 
             if ( ! empty( $options['include_posts'] ) ) {
-                return self::build_picked_query_args( $options, $host_post_id );
+                return self::with_product_visibility( self::build_picked_query_args( $options, $host_post_id ) );
             }
 
-            return self::build_standard_query_args( $options, $host_post_id );
+            return self::with_product_visibility( self::build_standard_query_args( $options, $host_post_id ) );
+        }
+
+        /**
+         * Keeps a query of WooCommerce products to the ones the shop lists:
+         * WooCommerce's catalog rules leave out products whose catalog
+         * visibility is "Hidden" or "Search results only", and sold-out
+         * products when the store hides them. The Product Carousel applies
+         * the same rules (ProductQueryBuilder). Other post types, and sites
+         * without WooCommerce, are left as they are.
+         *
+         * @since 1.2.4
+         *
+         * @param array $args WP_Query arguments.
+         * @return array WP_Query arguments.
+         */
+        public static function with_product_visibility( array $args ): array {
+            if ( 'product' !== ( $args['post_type'] ?? '' ) || ! function_exists( 'WC' ) || ! isset( WC()->query ) || ! is_callable( array( WC()->query, 'get_tax_query' ) ) ) {
+                return $args;
+            }
+            $tax_query = isset( $args['tax_query'] ) && is_array( $args['tax_query'] ) ? $args['tax_query'] : array();
+            // WooCommerce adds its rule beside the clauses it is given: the block's filters go in a group of their own, so an OR between them stays inside it.
+            $args['tax_query'] = WC()->query->get_tax_query( $tax_query ? array( 'relation' => 'AND', $tax_query ) : array() ); // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+            return $args;
         }
 
         /**
@@ -207,14 +230,15 @@ if ( ! class_exists( PostQueryBuilder::class, false ) ) {
          *
          * Accepts a comma-separated string or an array of integers and numeric
          * strings. Keeps positive IDs in their first-seen order, without
-         * duplicates, up to MAX_PICKED_POSTS.
+         * duplicates, up to MAX_PICKED_POSTS. Public so the product query reads
+         * hand-picked products the same way.
          *
          * @since 1.2.3
          *
          * @param mixed $raw Attribute value.
          * @return int[] Post IDs.
          */
-        private static function parse_post_ids( $raw ): array {
+        public static function parse_post_ids( $raw ): array {
             if ( is_string( $raw ) ) {
                 $raw = explode( ',', $raw );
             }

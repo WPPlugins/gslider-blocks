@@ -294,8 +294,12 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
         /**
          * Validates SVG uploads and sideloaded SVG files.
          *
-         * The plugin registers this in wp-admin only, where it also allows SVG
-         * uploads. It does not allow SVG uploads by itself.
+         * Registered in every context. It does not allow SVG uploads by
+         * itself: the MIME allowance stays in wp-admin, so outside it this
+         * only refuses files with prohibited content that another plugin or
+         * the theme already allowed, and leaves their content unchanged.
+         * Sites can turn checking off with the gslider_svg_upload_enabled
+         * filter, which leaves SVG handling to another plugin.
          *
          * @since 1.2.3
          *
@@ -391,13 +395,16 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
         }
 
         /**
-         * Validates and sanitizes an uploaded SVG file.
+         * Validates an uploaded SVG file and, in wp-admin, sanitizes it.
          *
          * Runs for every .svg/.svgz file name regardless of the
          * client-sent MIME type, and rejects image/svg+xml sent with
          * any other extension. Reads content, validates XML
-         * structure, checks for prohibited elements/attributes,
-         * and sanitizes the SVG before saving.
+         * structure, and checks for prohibited elements/attributes.
+         * In wp-admin the user must also be allowed to upload SVG and
+         * the file is saved sanitized. Outside wp-admin another plugin
+         * or the theme owns the upload, so this only refuses files with
+         * prohibited content and leaves the file content unchanged.
          *
          * @since 1.0.0
          *
@@ -426,28 +433,41 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 return $file;
             }
 
-            if ( ! $this->canUploadSvg() ) {
+            // Outside wp-admin another plugin owns the upload and its own
+            // capability rules, so only prohibited content is refused below.
+            $in_admin = is_admin();
+            if ( $in_admin && ! $this->canUploadSvg() ) {
                 $file['error'] = $this->uploadError( __( 'Sorry, you are not allowed to upload SVG files.', 'gslider-blocks' ) );
                 return $file;
             }
 
-            if ( null === $this->wpFilesystem ) {
-                $this->initFilesystem();
-            }
+            $tmp_name = isset( $file['tmp_name'] ) ? (string) $file['tmp_name'] : '';
 
-            // WP_Filesystem() can fail, for example without FTP/SSH credentials.
-            if ( ! is_object( $this->wpFilesystem ) ) {
-                $file['error'] = $this->uploadError( __( 'Unable to read SVG file.', 'gslider-blocks' ) );
-                return $file;
-            }
+            // Read file content. Outside wp-admin nothing is written, so the
+            // temporary file is read directly: WP_Filesystem() can fail there
+            // without FTP/SSH details, and that must not refuse a clean file
+            // another plugin allows. In wp-admin the filesystem is loaded for
+            // the read and the sanitized write below.
+            if ( $in_admin ) {
+                if ( null === $this->wpFilesystem ) {
+                    $this->initFilesystem();
+                }
 
-            // Read file content.
-            if ( ! $this->wpFilesystem->exists( $file['tmp_name'] ) ) {
-                $file['error'] = $this->uploadError( __( 'Unable to locate uploaded file.', 'gslider-blocks' ) );
-                return $file;
-            }
+                if ( ! is_object( $this->wpFilesystem ) ) {
+                    $file['error'] = $this->uploadError( __( 'Unable to read SVG file.', 'gslider-blocks' ) );
+                    return $file;
+                }
 
-            $content = $this->wpFilesystem->get_contents( $file['tmp_name'] );
+                if ( ! $this->wpFilesystem->exists( $tmp_name ) ) {
+                    $file['error'] = $this->uploadError( __( 'Unable to locate uploaded file.', 'gslider-blocks' ) );
+                    return $file;
+                }
+
+                $content = $this->wpFilesystem->get_contents( $tmp_name );
+            } else {
+                // phpcs:ignore WordPress.WP.AlternativeFunctions -- Outside wp-admin only reads the PHP upload temporary file; there is no write path to route through WP_Filesystem.
+                $content = '' !== $tmp_name && is_readable( $tmp_name ) ? file_get_contents( $tmp_name ) : false;
+            }
             if ( ! $content ) {
                 $file['error'] = $this->uploadError( __( 'Unable to read SVG file.', 'gslider-blocks' ) );
                 return $file;
@@ -473,6 +493,21 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 return $file;
             }
 
+            // Outside wp-admin the file belongs to another plugin, so it is
+            // left exactly as sent. Refuse only the content that loads or
+            // applies something else when the file is opened: an
+            // xml-stylesheet instruction, a CSS @import rule, an external
+            // reference, or xml:base. The sanitizer drops these in wp-admin
+            // instead of refusing the file.
+            if ( ! $in_admin && $this->hasExternalContent( $doc ) ) {
+                $file['error'] = $this->uploadError( __( 'SVG contains prohibited elements or attributes.', 'gslider-blocks' ) );
+                return $file;
+            }
+
+            if ( ! $in_admin ) {
+                return $file;
+            }
+
             // Sanitize SVG content.
             $sanitizedContent = $this->sanitizeSvgContent( $content );
             if ( ! $this->wpFilesystem->put_contents( $file['tmp_name'], $sanitizedContent ) ) {
@@ -484,13 +519,138 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
         }
 
         /**
+         * Whether a parsed SVG loads or applies something outside the file.
+         *
+         * Used for uploads owned by another plugin outside wp-admin, where
+         * the file is left unchanged. An xml-stylesheet instruction applies
+         * a stylesheet when the file is opened. An external href on a
+         * non-link element and xml:base make a reference point at another
+         * document. A CSS @import rule in a style element loads a
+         * stylesheet, including an escaped spelling of the keyword. An
+         * external CSS url() target in a presentation attribute or style
+         * text loads another file as well; same-file url(#id) stays. A
+         * style element with a child element is refused too: a browser
+         * skips the child, so the text read here would not be its text.
+         *
+         * @since 1.2.4
+         *
+         * @param \DOMDocument $doc Parsed SVG document.
+         * @return bool True if the file loads or applies external content.
+         */
+        private function hasExternalContent( \DOMDocument $doc ): bool {
+            $instructions = ( new \DOMXPath( $doc ) )->query( '//processing-instruction()' );
+            if ( false === $instructions ) {
+                return true;
+            }
+            foreach ( $instructions as $instruction ) {
+                if ( 'xml-stylesheet' === strtolower( (string) $instruction->nodeName ) ) {
+                    return true;
+                }
+            }
+
+            foreach ( $doc->getElementsByTagName( '*' ) as $element ) {
+                $tag_name = strtolower( (string) ( $element->localName ?? $element->nodeName ) );
+                foreach ( $element->attributes as $attribute ) {
+                    $name = strtolower( (string) ( $attribute->localName ?? $attribute->nodeName ) );
+                    if ( 'base' === $name && 'http://www.w3.org/XML/1998/namespace' === $attribute->namespaceURI ) {
+                        return true;
+                    }
+                    if ( 'href' === $name && 'a' !== $tag_name && 0 !== strpos( trim( (string) $attribute->value ), '#' ) ) {
+                        return true;
+                    }
+                    // Presentation attributes can hold a CSS url() that loads
+                    // another file when the SVG is opened. Same-file
+                    // references such as fill="url(#id)" stay accepted. The
+                    // name may be written with CSS escapes ("u\72l("), so
+                    // the quick test looks for "(" and not for "url(".
+                    if ( in_array( $name, [ 'style', 'fill', 'stroke', 'mask', 'filter', 'clip-path', 'marker', 'marker-start', 'marker-mid', 'marker-end', 'cursor' ], true )
+                        && false !== strpos( (string) $attribute->value, '(' )
+                        && $this->hasExternalCssUrl( (string) $attribute->value ) ) {
+                        return true;
+                    }
+                }
+
+                if ( 'style' === $tag_name ) {
+                    // A browser builds the stylesheet from the style element's
+                    // own text and skips child elements, while textContent
+                    // joins the text inside them. With a child element the
+                    // two texts differ, so the text below would not be the
+                    // text a browser reads.
+                    if ( $this->styleHasChildElement( $element ) ) {
+                        return true;
+                    }
+                    $css = (string) $element->textContent;
+                    // Refuse when the sanitizer would rewrite the style text.
+                    // removeCssImports() escapes any remaining "@import"
+                    // keyword, so a change means the text holds a keyword a
+                    // browser may read as a rule. One CSS reader only.
+                    if ( false !== strpos( $css, '@' ) && $this->removeCssImports( $css ) !== $css ) {
+                        return true;
+                    }
+                    if ( false !== strpos( $css, '(' ) && $this->hasExternalCssUrl( $css ) ) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /**
+         * The CSS text a browser reads from a style element.
+         *
+         * A browser builds the stylesheet from the style element's own text
+         * and skips child elements, while textContent joins the text inside
+         * them. Comments and processing instructions are not part of it.
+         *
+         * @since 1.2.4
+         *
+         * @param \DOMElement $style A style element.
+         * @return string The element's own text.
+         */
+        private function styleOwnText( \DOMElement $style ): string {
+            $css = '';
+            foreach ( $style->childNodes as $child ) {
+                if ( $child instanceof \DOMText || $child instanceof \DOMEntityReference ) {
+                    $css .= (string) $child->textContent;
+                }
+            }
+
+            return $css;
+        }
+
+        /**
+         * Whether a style element has a child element.
+         *
+         * @since 1.2.4
+         *
+         * @param \DOMElement $style A style element.
+         * @return bool True if one of its children is an element.
+         */
+        private function styleHasChildElement( \DOMElement $style ): bool {
+            foreach ( $style->childNodes as $child ) {
+                if ( $child instanceof \DOMElement ) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /**
          * Whether SVG markup passes the same checks as a new upload.
          *
          * Used to check files that are already in the media library. Markup
          * that is not well-formed XML counts as unsafe. So does markup with an
          * xml-stylesheet processing instruction: an upload is saved without
          * it, but a stored file still has it, and it applies a stylesheet
-         * (XSLT included) when the file is opened.
+         * (XSLT included) when the file is opened. Markup whose drawing an
+         * upload would change while saving (disallowed attributes, external
+         * references, CSS @import rules) also counts as unsafe, so a passing
+         * file draws the same as an upload would save. Comments and other
+         * processing instructions do not count: uploads strip them, and
+         * real exports carry ones (such as Adobe XMP xpacket) that do
+         * nothing in a browser.
          *
          * @since 1.2.3
          *
@@ -522,7 +682,197 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 }
             }
 
+            // An upload saves the sanitized form. If sanitizing changes the
+            // drawing, the stored file is not what an upload would save.
+            // Comments and processing instructions other than the rejected
+            // xml-stylesheet above do not count: uploads strip them, and real
+            // exports carry ones (such as Adobe XMP xpacket) that do nothing
+            // in a browser.
+            $sanitized = $this->sanitizeSvgContent( $content );
+            if ( '' === $sanitized ) {
+                return false;
+            }
+
+            $sanitized_doc      = new \DOMDocument();
+            $sanitized_previous = libxml_use_internal_errors( true );
+            $sanitized_loaded   = $sanitized_doc->loadXML( $sanitized, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING );
+            libxml_clear_errors();
+            libxml_use_internal_errors( $sanitized_previous );
+
+            if ( ! $sanitized_loaded ) {
+                return false;
+            }
+
+            return $this->isSameSvgDocument( $doc, $sanitized_doc );
+        }
+
+        /**
+         * Whether two parsed SVG documents draw the same.
+         *
+         * Compares elements, attributes, and text in document order. The
+         * DOCTYPE is compared by name and content, since an upload keeps
+         * the DOCTYPE it accepted. Comments and processing instructions are
+         * skipped on both sides: uploads strip them, and harmless ones such
+         * as Adobe XMP xpacket must not fail the check. Adjacent text nodes
+         * are merged before comparing, since removing a comment that sat
+         * between indented elements joins its two whitespace text nodes
+         * into one in the saved file.
+         *
+         * @param \DOMDocument $first First parsed document.
+         * @param \DOMDocument $second Second parsed document.
+         * @return bool True if both documents draw the same.
+         *
+         * @since 1.2.4
+         */
+        private function isSameSvgDocument( \DOMDocument $first, \DOMDocument $second ): bool {
+            if ( $this->svgDoctypeKey( $first ) !== $this->svgDoctypeKey( $second ) ) {
+                return false;
+            }
+
+            return $this->isSameSvgChildren( $first, $second );
+        }
+
+        /**
+         * A comparison key for a document DOCTYPE.
+         *
+         * @param \DOMDocument $doc Parsed document.
+         * @return string DOCTYPE name and internal subset, or an empty string.
+         *
+         * @since 1.2.4
+         */
+        private function svgDoctypeKey( \DOMDocument $doc ): string {
+            $doctype = $doc->doctype;
+            if ( null === $doctype ) {
+                return '';
+            }
+
+            return $doctype->name . "\0" . (string) $doctype->internalSubset;
+        }
+
+        /**
+         * Whether the drawing children of two nodes match, in order.
+         *
+         * @param \DOMNode $firstNode First parent node.
+         * @param \DOMNode $secondNode Second parent node.
+         * @return bool True if both child lists match.
+         *
+         * @since 1.2.4
+         */
+        private function isSameSvgChildren( \DOMNode $firstNode, \DOMNode $secondNode ): bool {
+            $first_children  = $this->svgDrawingChildren( $firstNode );
+            $second_children = $this->svgDrawingChildren( $secondNode );
+            if ( count( $first_children ) !== count( $second_children ) ) {
+                return false;
+            }
+
+            foreach ( $first_children as $index => $first_child ) {
+                if ( ! $this->isSameSvgNode( $first_child, $second_children[ $index ] ) ) {
+                    return false;
+                }
+            }
+
             return true;
+        }
+
+        /**
+         * Whether two drawing children hold the same markup, recursively.
+         *
+         * A text child holds its merged value from svgDrawingChildren(), so
+         * text split by a removed comment compares as one node.
+         *
+         * @param array $firstNode Child descriptor from svgDrawingChildren().
+         * @param array $secondNode Child descriptor from svgDrawingChildren().
+         * @return bool True if both children match.
+         *
+         * @since 1.2.4
+         */
+        private function isSameSvgNode( array $firstNode, array $secondNode ): bool {
+            $first_dom  = $firstNode['node'];
+            $second_dom = $secondNode['node'];
+
+            if ( $first_dom->nodeType !== $second_dom->nodeType ) {
+                return false;
+            }
+
+            if ( $first_dom instanceof \DOMElement && $second_dom instanceof \DOMElement ) {
+                if ( $first_dom->tagName !== $second_dom->tagName || $first_dom->namespaceURI !== $second_dom->namespaceURI ) {
+                    return false;
+                }
+
+                $first_attrs  = $this->svgElementAttributes( $first_dom );
+                $second_attrs = $this->svgElementAttributes( $second_dom );
+                if ( $first_attrs !== $second_attrs ) {
+                    return false;
+                }
+            } elseif ( null !== $firstNode['text'] || null !== $secondNode['text'] ) {
+                if ( $firstNode['text'] !== $secondNode['text'] ) {
+                    return false;
+                }
+            } elseif ( $first_dom->nodeValue !== $second_dom->nodeValue ) {
+                return false;
+            }
+
+            return $this->isSameSvgChildren( $first_dom, $second_dom );
+        }
+
+        /**
+         * Child nodes that affect the drawing, in document order.
+         *
+         * Comments and processing instructions are left out. An
+         * xml-stylesheet instruction never reaches here, since the caller
+         * has already rejected it. Character-data nodes left next to each
+         * other by a removed comment or instruction are merged how the
+         * saved file parses back: adjacent text nodes become one, adjacent
+         * CDATA sections become one, and a CDATA section after a text node
+         * stays separate from it.
+         *
+         * @param \DOMNode $node Parent node.
+         * @return array<int,array{node:\DOMNode,text:mixed}> Drawing children.
+         *
+         * @since 1.2.4
+         */
+        private function svgDrawingChildren( \DOMNode $node ): array {
+            $children = [];
+            foreach ( $node->childNodes as $child ) {
+                if ( XML_COMMENT_NODE === $child->nodeType || XML_PI_NODE === $child->nodeType ) {
+                    continue;
+                }
+                if ( XML_TEXT_NODE === $child->nodeType || XML_CDATA_SECTION_NODE === $child->nodeType ) {
+                    $index = count( $children ) - 1;
+                    $last  = $index >= 0 ? $children[ $index ] : null;
+                    $merge = null !== $last
+                        && $last['node'] instanceof \DOMText
+                        && ( $last['node'] instanceof \DOMCdataSection ) === ( $child instanceof \DOMCdataSection )
+                        && is_string( $last['text'] );
+                    if ( $merge ) {
+                        $children[ $index ]['text'] .= (string) $child->nodeValue;
+                        continue;
+                    }
+                    $children[] = [ 'node' => $child, 'text' => (string) $child->nodeValue ];
+                    continue;
+                }
+                $children[] = [ 'node' => $child, 'text' => null ];
+            }
+
+            return $children;
+        }
+
+        /**
+         * Sorted attribute key for an element, namespaced attributes included.
+         *
+         * @param \DOMElement $element Element to read.
+         * @return array<string,string> Map of attribute key to value.
+         *
+         * @since 1.2.4
+         */
+        private function svgElementAttributes( \DOMElement $element ): array {
+            $attributes = [];
+            foreach ( $element->attributes as $attribute ) {
+                $attributes[ (string) $attribute->namespaceURI . "\0" . (string) $attribute->nodeName ] = (string) $attribute->nodeValue;
+            }
+            ksort( $attributes );
+
+            return $attributes;
         }
 
         /**
@@ -788,8 +1138,11 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 }
 
                 // Check text content of style tags for dynamic styles / import payloads.
+                // The text is the one a browser reads: the style element's own
+                // text, without the text of child elements, so a word split
+                // around a child element ("da<g>x</g>ta:") is still found.
                 if ( 'style' === $tagName ) {
-                    $styleContent = html_entity_decode( $element->nodeValue, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+                    $styleContent = html_entity_decode( $this->styleOwnText( $element ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
                     $styleContent = preg_replace( '/[\s\x00-\x1F\x7F-\x9F]+/', '', $styleContent );
                     $styleContent = strtolower( $styleContent );
                     if ( strpos( $styleContent, 'javascript:' ) !== false ||
@@ -837,7 +1190,7 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
          * @return string The sanitized SVG XML content.
          */
         private function sanitizeSvgContent( $content ) {
-            libxml_use_internal_errors( true );
+            $previous_libxml = libxml_use_internal_errors( true );
             $doc = new \DOMDocument();
 
             // Prevent XXE by disabling external entities via LIBXML_NONET.
@@ -845,6 +1198,7 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
 
             if ( ! $loadResult ) {
                 libxml_clear_errors();
+                libxml_use_internal_errors( $previous_libxml );
                 return '';
             }
 
@@ -857,6 +1211,16 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                     continue;
                 }
                 $node->parentNode->removeChild( $node );
+            }
+
+            // Remove elements inside <style>. A browser builds the stylesheet
+            // from the style element's own text and skips child elements, so
+            // they draw nothing, but textContent joins the text inside them
+            // and would hide a keyword that is split around one.
+            foreach ( $xpath->query( '//*[translate(local-name(), "STYLE", "style") = "style"]/*' ) as $node ) {
+                if ( $node->parentNode ) {
+                    $node->parentNode->removeChild( $node );
+                }
             }
 
             // Remove unsafe attributes.
@@ -912,6 +1276,7 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
             }
 
             libxml_clear_errors();
+            libxml_use_internal_errors( $previous_libxml );
             return $doc->saveXML();
         }
 
@@ -967,6 +1332,15 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                 $char  = $css[ $offset ];
                 $span  = 1;
                 $plain = false;
+
+                $url_token = $this->cssUrlTokenLength( $css, $offset );
+                if ( $url_token > 0 ) {
+                    if ( ! $inRule ) {
+                        $output .= substr( $css, $offset, $url_token );
+                    }
+                    $offset += $url_token;
+                    continue;
+                }
 
                 if ( '/' === $char && '*' === ( $css[ $offset + 1 ] ?? '' ) ) {
                     $end  = strpos( $css, '*/', $offset + 2 );
@@ -1035,6 +1409,195 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
          * @return bool
          */
         private function isCssImportKeyword( string $name ): bool {
+            return 'import' === strtolower( $this->decodeCssEscapes( $name ) );
+        }
+
+        /**
+         * Length of the CSS url() token at the current offset, if any.
+         *
+         * Reads the token the way a CSS parser does. A quoted URL ends at
+         * its closing quote. An unquoted URL ends at the first unescaped
+         * ")", so a quote inside it ("url(a'b)") is data, not the start of
+         * a string. Returns 0 when the text at the offset is not a url()
+         * function token. The function name may hold CSS escapes, which are
+         * decoded before comparing, as with at-keywords.
+         *
+         * @since 1.2.4
+         *
+         * @param string $css CSS text.
+         * @param int    $offset Byte offset to read from.
+         * @return int Token length in bytes, or 0 if there is no url() token.
+         */
+        private function cssUrlTokenLength( string $css, int $offset ): int {
+            // The name must start a function token, not continue a longer one.
+            // "<!--" is a token of its own in CSS, so a url() right after it
+            // starts fresh even though "-" is a name character elsewhere.
+            if ( $offset > 0 ) {
+                $prev = $css[ $offset - 1 ];
+                $after_cdo = $offset >= 4 && '<!--' === substr( $css, $offset - 4, 4 );
+                if ( ( ctype_alnum( $prev ) || '_' === $prev || '-' === $prev || '\\' === $prev || ord( $prev ) >= 128 ) && ! $after_cdo ) {
+                    return 0;
+                }
+            }
+            // "url" is three characters, each written as it is or as an escape.
+            // Reading exactly three keeps the work at one offset small: a
+            // longer name is not "url", and a long run of escapes is not
+            // read and decoded again from every escape in it.
+            if ( 1 !== preg_match( '/\G((?:[a-zA-Z_-]|\\\\[0-9a-fA-F]{1,6}(?:\r\n|[ \t\n\r\f])?|\\\\[^\n\r\f0-9a-fA-F]){3})\(/', $css, $match, 0, $offset ) ) {
+                return 0;
+            }
+            if ( 'url' !== strtolower( $this->decodeCssEscapes( $match[1] ) ) ) {
+                return 0;
+            }
+
+            $length = strlen( $css );
+            $pos    = $offset + strlen( $match[0] );
+            while ( $pos < $length && ( ' ' === $css[ $pos ] || "\t" === $css[ $pos ] || "\n" === $css[ $pos ] || "\r" === $css[ $pos ] || "\f" === $css[ $pos ] ) ) {
+                ++$pos;
+            }
+            if ( $pos >= $length ) {
+                return $length - $offset;
+            }
+            if ( '"' === $css[ $pos ] || "'" === $css[ $pos ] ) {
+                $quote = $css[ $pos ];
+                ++$pos;
+                while ( $pos < $length ) {
+                    if ( '\\' === $css[ $pos ] ) {
+                        $pos += min( 2, $length - $pos );
+                        continue;
+                    }
+                    if ( $quote === $css[ $pos ] ) {
+                        ++$pos;
+                        break;
+                    }
+                    if ( "\n" === $css[ $pos ] || "\r" === $css[ $pos ] || "\f" === $css[ $pos ] ) {
+                        break;
+                    }
+                    ++$pos;
+                }
+                while ( $pos < $length && ( ' ' === $css[ $pos ] || "\t" === $css[ $pos ] || "\n" === $css[ $pos ] || "\r" === $css[ $pos ] || "\f" === $css[ $pos ] ) ) {
+                    ++$pos;
+                }
+                if ( $pos < $length && ')' === $css[ $pos ] ) {
+                    ++$pos;
+                }
+                return $pos - $offset;
+            }
+
+            // Unquoted URL: ends at the first unescaped ")".
+            while ( $pos < $length ) {
+                if ( '\\' === $css[ $pos ] ) {
+                    $pos += min( 2, $length - $pos );
+                    continue;
+                }
+                if ( ')' === $css[ $pos ] ) {
+                    ++$pos;
+                    break;
+                }
+                ++$pos;
+            }
+            return $pos - $offset;
+        }
+
+        /**
+         * Whether CSS text holds a url() target outside the file.
+         *
+         * Reads the text the way removeCssImports() does, skipping comments
+         * and quoted strings. A same-file fragment ("url(#id)") stays
+         * accepted. An empty target loads nothing and stays accepted. CSS
+         * escapes in the target are decoded before comparing, so an escaped
+         * spelling cannot hide a reference to another file.
+         *
+         * @since 1.2.4
+         *
+         * @param string $css CSS text.
+         * @return bool True if a url() target points outside the file.
+         */
+        private function hasExternalCssUrl( string $css ): bool {
+            $length = strlen( $css );
+            $offset = 0;
+            while ( $offset < $length ) {
+                $char = $css[ $offset ];
+                $url_token = $this->cssUrlTokenLength( $css, $offset );
+                if ( $url_token > 0 ) {
+                    if ( $this->cssUrlTargetIsExternal( substr( $css, $offset, $url_token ) ) ) {
+                        return true;
+                    }
+                    $offset += $url_token;
+                    continue;
+                }
+                if ( '/' === $char && '*' === ( $css[ $offset + 1 ] ?? '' ) ) {
+                    $end    = strpos( $css, '*/', $offset + 2 );
+                    $offset = false === $end ? $length : $end + 2;
+                    continue;
+                }
+                if ( '"' === $char || "'" === $char ) {
+                    if ( 1 === preg_match( '/\G' . $char . '(?:[^' . $char . '\\\\\n\r\f]|\\\\(?:\r\n|.))*+' . $char . '?/s', $css, $match, 0, $offset ) ) {
+                        $offset += strlen( $match[0] );
+                        continue;
+                    }
+                }
+                if ( '\\' === $char ) {
+                    $offset += min( 2, $length - $offset );
+                    continue;
+                }
+                ++$offset;
+            }
+
+            return false;
+        }
+
+        /**
+         * Whether one url() token points outside the file.
+         *
+         * @since 1.2.4
+         *
+         * @param string $token A full url() token, as written.
+         * @return bool True if the target is present and is not a same-file fragment.
+         */
+        private function cssUrlTargetIsExternal( string $token ): bool {
+            $open = strpos( $token, '(' );
+            if ( false === $open ) {
+                return true;
+            }
+            $inner = trim( substr( $token, $open + 1 ) );
+            if ( '' !== $inner && ( '"' === $inner[0] || "'" === $inner[0] ) ) {
+                $quote = $inner[0];
+                $pos   = 1;
+                $len   = strlen( $inner );
+                while ( $pos < $len ) {
+                    if ( '\\' === $inner[ $pos ] ) {
+                        $pos += min( 2, $len - $pos );
+                        continue;
+                    }
+                    if ( $quote === $inner[ $pos ] ) {
+                        break;
+                    }
+                    ++$pos;
+                }
+                $target = substr( $inner, 1, max( 0, $pos - 1 ) );
+            } else {
+                $target = $inner;
+                if ( '' !== $target && ')' === substr( $target, -1 ) ) {
+                    $target = substr( $target, 0, -1 );
+                }
+                $target = trim( $target );
+            }
+            $target = $this->decodeCssEscapes( $target );
+            $target = trim( $target );
+
+            return '' !== $target && 0 !== strpos( $target, '#' );
+        }
+
+        /**
+         * Decodes CSS escapes in a name or URL target.
+         *
+         * @since 1.2.4
+         *
+         * @param string $value Text as written.
+         * @return string Text with escapes decoded.
+         */
+        private function decodeCssEscapes( string $value ): string {
             $decoded = preg_replace_callback(
                 '/\\\\(?:([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n\r\f])?|(.))/s',
                 static function ( array $escape ): string {
@@ -1044,11 +1607,12 @@ if ( ! class_exists( SupportSVG::class, false ) ) {
                     $codepoint = hexdec( $escape[1] );
                     return $codepoint > 0 && $codepoint < 128 ? chr( (int) $codepoint ) : '?';
                 },
-                $name
+                $value
             );
 
-            return is_string( $decoded ) && 'import' === strtolower( $decoded );
+            return is_string( $decoded ) ? $decoded : $value;
         }
+
     }
 }
 

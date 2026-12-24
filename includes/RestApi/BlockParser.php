@@ -14,9 +14,12 @@ namespace GSlider\RestApi;
 use GSlider\Blocks\NewsTicker\NewsTickerRenderer;
 use GSlider\Blocks\PostCarousel\CardMarkupBuilder;
 use GSlider\Blocks\PostCarousel\PostCarouselRenderer;
+use GSlider\Blocks\ProductCarousel\WooCommerceSupport;
+use GSlider\Carousel\CarouselEffect;
 use GSlider\Classes\StyleGenerator;
 use GSlider\Classes\SupportSVG;
 use GSlider\Query\PostQueryBuilder;
+use GSlider\Query\ProductQueryBuilder;
 use GSlider\Utils\CssSanitizer;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -68,6 +71,8 @@ if ( ! class_exists( BlockParser::class, false ) ) {
 			'enableCardTilt',
 			'cardHoverAnimation',
 			'enableSpotlight',
+			'centeredSlides',
+			'freeMode',
 		];
 
 		/**
@@ -315,6 +320,10 @@ if ( ! class_exists( BlockParser::class, false ) ) {
 
 				case 'gslider-blocks/news-ticker':
 					$slides = self::normalize_news_ticker( $attrs, $host_post_id );
+					break;
+
+				case 'gslider-blocks/product-carousel':
+					$slides = self::normalize_product_carousel( $attrs, $host_post_id );
 					break;
 
 				default:
@@ -593,10 +602,11 @@ if ( ! class_exists( BlockParser::class, false ) ) {
 				$effect      = $carousel_effect;
 			}
 
-			// Post Carousel keeps fade, cube, flip and cards only where it shows one post per view, as on the front end.
-			$is_post_carousel = 'gslider-blocks/post-carousel' === $block_name && class_exists( PostCarouselRenderer::class );
-			if ( $is_post_carousel ) {
-				$effect = PostCarouselRenderer::resolve_carousel_effect( $attrs );
+			// Post and Product Carousel keep fade, cube, flip and cards only where they show one item per view, as on the front end.
+			$is_post_carousel  = 'gslider-blocks/post-carousel' === $block_name && class_exists( PostCarouselRenderer::class );
+			$is_query_carousel = $is_post_carousel || ( 'gslider-blocks/product-carousel' === $block_name && class_exists( CarouselEffect::class ) );
+			if ( $is_query_carousel ) {
+				$effect = $is_post_carousel ? PostCarouselRenderer::resolve_carousel_effect( $attrs ) : CarouselEffect::resolve_effect( $attrs );
 			}
 
 			$per_column     = is_array( $attrs['carouselPerColumn'] ?? null ) ? $attrs['carouselPerColumn'] : [];
@@ -703,15 +713,17 @@ if ( ! class_exists( BlockParser::class, false ) ) {
 			}
 
 			// Post Carousel slides vertically only where the front end does, and keeps its bullets in a row there.
-			$is_vertical = $is_post_carousel
-				? 'vertical' === PostCarouselRenderer::resolve_carousel_direction( $attrs )
-				: 'vertical' === ( $attrs['direction'] ?? 'horizontal' );
-			if ( $is_post_carousel && $is_vertical ) {
+			if ( $is_query_carousel ) {
+				$is_vertical = 'vertical' === ( $is_post_carousel ? PostCarouselRenderer::resolve_carousel_direction( $attrs ) : CarouselEffect::resolve_direction( $attrs ) );
+			} else {
+				$is_vertical = 'vertical' === ( $attrs['direction'] ?? 'horizontal' );
+			}
+			if ( $is_query_carousel && $is_vertical ) {
 				$config['pagination']['dynamicBullets']      = false;
 				$config['pagination']['progressbarOpposite'] = true;
 			}
 
-			if ( $is_post_carousel && 'fade' === $effect ) {
+			if ( $is_query_carousel && 'fade' === $effect ) {
 				$config['fadeEffect'] = [ 'crossFade' => true ];
 			}
 
@@ -750,8 +762,15 @@ if ( ! class_exists( BlockParser::class, false ) ) {
 				$config['centeredSlides'] = true;
 			}
 
-			if ( 'gslider-blocks/flexi-content' === $block_name && ! empty( $attrs['centeredSlides'] ) ) {
+			if ( in_array( $block_name, [ 'gslider-blocks/flexi-content', 'gslider-blocks/post-carousel', 'gslider-blocks/product-carousel' ], true ) && ! empty( $attrs['centeredSlides'] ) ) {
 				$config['centeredSlides'] = true;
+			}
+
+			if ( $is_query_carousel && ! empty( $attrs['freeMode'] ) ) {
+				$config['freeMode'] = [
+					'enabled'  => true,
+					'momentum' => true,
+				];
 			}
 
 			return $config;
@@ -1205,6 +1224,48 @@ if ( ! class_exists( BlockParser::class, false ) ) {
 					'title' => function_exists( 'get_the_title' ) ? sanitize_text_field( (string) get_the_title( $post_id ) ) : '',
 					'link'  => function_exists( 'get_permalink' ) ? esc_url_raw( (string) get_permalink( $post_id ) ) : '',
 					'date'  => function_exists( 'get_the_date' ) ? sanitize_text_field( (string) get_the_date( '', $post_id ) ) : '',
+				];
+			}
+
+			return $slides;
+		}
+
+		/**
+		 * Normalizes the products of a Product Carousel block.
+		 *
+		 * Runs the same product query as the front end. Without a supported
+		 * WooCommerce there are no products, as on the page. Each product
+		 * gives its ID, name, link, WooCommerce's price HTML, sale state and
+		 * image URL.
+		 *
+		 * @since 1.2.4
+		 *
+		 * @param array $attrs        Block attributes merged with defaults.
+		 * @param int   $host_post_id ID of the post holding the block; a product is the one the related source relates to.
+		 * @return array List of product objects.
+		 */
+		public static function normalize_product_carousel( array $attrs, int $host_post_id = 0 ): array {
+			if ( ! WooCommerceSupport::is_supported() || ! class_exists( '\WP_Query' ) ) {
+				return [];
+			}
+
+			$query_options = ProductQueryBuilder::resolve_product_source( ProductQueryBuilder::parse_query_options( $attrs ), $host_post_id );
+			$posts         = ProductQueryBuilder::product_ids( $query_options );
+
+			$slides = [];
+			foreach ( $posts as $post ) {
+				$product = wc_get_product( is_object( $post ) ? $post->ID : $post );
+				if ( ! $product ) {
+					continue;
+				}
+				$image_id = (int) $product->get_image_id();
+				$slides[] = [
+					'id'        => (int) $product->get_id(),
+					'title'     => sanitize_text_field( wp_strip_all_tags( (string) $product->get_name() ) ),
+					'link'      => esc_url_raw( (string) $product->get_permalink() ),
+					'priceHtml' => wp_kses_post( (string) $product->get_price_html() ),
+					'onSale'    => (bool) $product->is_on_sale(),
+					'image'     => $image_id && function_exists( 'wp_get_attachment_image_url' ) ? esc_url_raw( (string) wp_get_attachment_image_url( $image_id, 'woocommerce_thumbnail' ) ) : '',
 				];
 			}
 
